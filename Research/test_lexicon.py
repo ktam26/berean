@@ -1,0 +1,66 @@
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unicodedata import normalize
+import unittest
+from unittest.mock import patch
+
+import lexicon as lex
+
+
+class LexiconTests(unittest.TestCase):
+    def test_sources_and_verification(self):
+        rows = lex.lookup(normalize('NFD', 'ἁρπαγμός'))
+        self.assertEqual(['1.', '2.'], [r['sense'] for r in rows])
+        self.assertIn('the act of seizing', rows[0]['text'])
+        self.assertIn('a thing seized', rows[1]['text'])
+        for row in rows:
+            self.assertEqual(row['entry'], 'ἁρπαγμός|G725')
+            self.assertEqual(row['page'], '60')
+            self.assertIn('Phl 2:6', row['text'])
+            self.assertEqual(row, lex.verify(row['citation']))
+            self.assertIsNone(lex.verify(row['citation'] + 'x'))
+        for missing in ('ἁρπαγμὸν', 'αρπαγμος', "' OR 1=1 --", 'α' * 129):
+            self.assertEqual(lex.lookup(missing), [])
+
+    def test_offline_copy_and_starter_parity(self):
+        examples = ['ἡγέομαι', 'ἁρπαγμός', 'μορφή', 'πατήρ', 'ἐν', 'ἐπιστρέφω', 'ἐπιβλέπω']
+        original = [lex.lookup(lemma) for lemma in examples]
+        with TemporaryDirectory() as folder, patch.object(lex, 'PACK', Path(folder) / 'sample.sqlite'):
+            self.assertFalse(lex.status()['full'])
+            self.assertEqual(lex.status()['entries'], 77)
+            self.assertTrue(all(original))
+            self.assertEqual(original, [lex.lookup(lemma) for lemma in examples])
+            with closing(sqlite3.connect(':memory:')) as db:
+                self.assertEqual(lex.copy_to(db), 114)
+                self.assertEqual(lex.copy_to(db), 114)
+                db.row_factory = sqlite3.Row
+                rows = db.execute("SELECT * FROM lexicon WHERE lemma='ἁρπαγμός' ORDER BY rowid")
+                self.assertEqual(original[1], [dict(r) for r in rows])
+
+    def test_rejected_update_keeps_previous_installation(self):
+        with TemporaryDirectory() as folder, patch.object(lex, 'PACK', Path(folder) / 'previous.sqlite'):
+            lex.PACK.write_bytes(b'prior contents')
+            with self.assertRaises(ValueError):
+                lex.install(b'broken')
+            self.assertEqual(lex.PACK.read_bytes(), b'prior contents')
+
+
+class BDBTests(unittest.TestCase):
+    def test_hebrew_outline_mapping(self):
+        import bdb_lexicon as bdb
+        samples = [bdb.lookup(k) for k in ['3068', 'c/4397', 'H6437']]
+        with TemporaryDirectory() as folder, patch.object(bdb, 'PACK', Path(folder) / 'sample.sqlite'):
+            self.assertEqual(bdb.status()['senses'], 13)
+            for rows, key, text in zip(samples, ['3068', 'c/4397', 'H6437'],
+                                       ['Yahweh', 'messenger', 'turn']):
+                self.assertEqual(rows, bdb.lookup(key))
+                self.assertIn(text, rows[0]['text'])
+                self.assertEqual(bdb.verify(rows[0]['citation']), rows[0])
+                self.assertIsNone(bdb.verify(rows[0]['citation'] + 'x'))
+            self.assertEqual(bdb.lookup('30 68'), [])
+            self.assertEqual(bdb.lookup('3068b'), [])
+            with closing(sqlite3.connect(':memory:')) as db:
+                bdb.copy_to(db)
+                self.assertEqual(db.execute('SELECT count(*) FROM lexicon').fetchone()[0], 13)

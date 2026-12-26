@@ -1,0 +1,353 @@
+[
+  {
+    "path": "wlc/Gen.xml",
+    "bytes": 1859928,
+    "sha256": "0526e5c9a5fb4d907847645f954ed3d1268fa69decbd872056cedd2668d86449",
+    "book": "Genesis",
+    "tokens": 20612,
+    "chapters": 50,
+    "verses": 1533
+  },
+  {
+    "path": "wlc/Exod.xml",
+    "bytes": 1524391,
+    "sha256": "04868367cdacb6ccdc61488e923e20f918172042e6437842a0621f63ac5b847f",
+    "book": "Exodus",
+    "tokens": 16713,
+    "chapters": 40,
+    "verses": 1213
+  },
+  {
+    "path": "wlc/Lev.xml",
+    "bytes": 1085066,
+    "sha256": "e21e70265c9ef500182f8ccb4f4e1186e5a79e1169d24cef23cc479baf07b191",
+    "book": "Leviticus",
+    "tokens": 11950,
+    "chapters": 27,
+    "verses": 859
+  },
+  {
+    "path": "wlc/Num.xml",
+    "bytes": 1496830,
+    "sha256": "02e4febfcc027d10b3e35e4f091eae67a40d26f37b6254faac6b4af053fe4896",
+    "book": "Numbers",
+    "tokens": 16413,
+    "chapters": 36,
+    "verses": 1289
+  },
+  {
+    "path": "wlc/Deut.xml",
+    "bytes": 1315399,
+    "sha256": "04f8087442a1e67a631cd70f2ac4e42fe0a780ae132edb165a3a29f3f290358f",
+    "book": "Deuteronomy",
+    "tokens": 14294,
+    "chapters": 34,
+    "verses": 959
+  },
+  {
+    "path": "wlc/Josh.xml",
+    "bytes": 919916,
+    "sha256": "a066200ab2269c0a86a2e9ba119a3d0fce8c5f7ecc44bb53ec134b83dffc6006",
+    "book": "Joshua",
+    "tokens": 10051,
+    "chapters": 24,
+    "verses": 658
+  },
+  {
+    "path": "wlc/Judg.xml",
+    "bytes": 904347,
+    "sha256": "3b3a909f04041dbd52dc6b7293a96ce75d94db8a90fdeda878943db7b8fac57f",
+    "book": "Judges",
+    "tokens": 9885,
+    "chapters": 21,
+    "verses": 618
+  },
+  {
+    "path": "wlc/Ruth.xml",
+    "bytes": 136188,
+    "sha256": "fb6a2660383c7176941cb87b2be182ef634b66d49d057635869f4d9cb1f0a11e",
+    "book": "Ruth",
+    "tokens": 1294,
+    "chapters": 4,
+    "verses": 85
+  },
+  {
+    "path": "wlc/1Sam.xml",
+    "bytes": 1206608,
+    "sha256": "960432732c22286b82d80b6b25af8d10dc5f2e82a4e5e48b2e3a1b1eea17f3cb",
+    "book": "1 Samuel",
+    "tokens": 13264,
+    "chapters": 31,
+    "verses": 811
+  },
+  {
+    "path": "wlc/2Sam.xml",
+    "bytes": 1013552,
+    "sha256": "e7793e141ed94eadbd2dfb23936abbb4062e81a7dcd41114a6e36644f50b8333",
+    "book": "2 Samuel",
+    "tokens": 11039,
+    "chapters": 24,
+    "verses": 695
+  },
+  {
+    "path": "wlc/1Kgs.xml",
+    "bytes": 1189874,
+    "sha256": "832ba10f605dce34c4888ee0a795d91edc2b293391d6ae9c36c36c6350761a3e",
+    "book": "1 Kings",
+    "tokens": 13140,
+    "chapters": 22,
+    "verses": 817
+  },
+  {
+    "path": "wlc/2Kgs.xml",
+    "bytes": 1115537,
+    "sha256": "056db5393beaef0a1159d9bcaac7dfd865df9bab2eb240ea90e9fa3f0c0e7449",
+    "book": "2 Kings",
+    "tokens": 12281,
+    "chapters": 25,
+    "verses": 719
+  },
+  {
+    "path": "wlc/1Chr.xml",
+    "bytes": 1014881,
+    "sha256": "8b59992b6607c6ca0fc423813be8cc244f011c1da32bc8485c0c0f581a897ed4",
+    "book": "1 Chronicles",
+    "tokens": 10747,
+    "chapters": 29,
+    "verses": 943
+  },
+  {
+    "path": "wlc/2Chr.xml",
+    "bytes": 1222694,
+    "sha256": "507294e8ca0fcf31ec25fe62fa24a7f2581f53116519bf08cfe96ff85e9c99fb",
+    "book": "2 Chronicles",
+    "tokens": 13316,
+    "chapters": 36,
+    "verses": 822
+  },
+  {
+    "path": "wlc/Ezra.xml",
+    "bytes": 369918,
+    "sha256": "fb28ff697d0ee17eba5b4db47fb7261ee1870cea0d5701bfc77c9e28d4138129",
+    "book": "Ezra",
+    "tokens": 3754,
+    "chapters": 10,
+    "verses": 280
+  },
+  {
+    "path": "wlc/Neh.xml",
+    "bytes": 512876,
+    "sha256": "be082e95c206469122455b9849d4dd08da50c817732d8198c1beece90402801a",
+    "book": "Nehemiah",
+    "tokens": 5312,
+    "chapters": 13,
+    "verses": 405
+  },
+  {
+    "path": "wlc/Esth.xml",
+    "bytes": 292184,
+    "sha256": "f9b5b8adaf504dcac409bb6a27c9328967f47eeb4e920070cd53ef5301299019",
+    "book": "Esther",
+    "tokens": 3045,
+    "chapters": 10,
+    "verses": 167
+  },
+  {
+    "path": "wlc/Job.xml",
+    "bytes": 813715,
+    "sha256": "7db3311184122f37a8fd52f3c7c0c4a6d2da7b77ee82f4fdb26bcba9171d297f",
+    "book": "Job",
+    "tokens": 8343,
+    "chapters": 42,
+    "verses": 1070
+  },
+  {
+    "path": "wlc/Ps.xml",
+    "bytes": 1925090,
+    "sha256": "f8ca52eb40aff5bbcc69f5d9a4e6a668d93a5756d616e233986fa6602abec334",
+    "book": "Psalms",
+    "tokens": 19587,
+    "chapters": 150,
+    "verses": 2527
+  },
+  {
+    "path": "wlc/Prov.xml",
+    "bytes": 678669,
+    "sha256": "964f99c00239b53b854c4686c99490c8d1ac7664784a30afdfc23781a3abb161",
+    "book": "Proverbs",
+    "tokens": 6915,
+    "chapters": 31,
+    "verses": 915
+  },
+  {
+    "path": "wlc/Eccl.xml",
+    "bytes": 285122,
+    "sha256": "2dfc858d19048f6479eca33b9fe781c2d7e9059e9ae3ab0b37b802d3afec02bb",
+    "book": "Ecclesiastes",
+    "tokens": 2987,
+    "chapters": 12,
+    "verses": 222
+  },
+  {
+    "path": "wlc/Song.xml",
+    "bytes": 138554,
+    "sha256": "5cd6ae36d32c059aaf794af5a5eaed914ac643486db3e412eb0b969760db82ca",
+    "book": "Song of Songs",
+    "tokens": 1251,
+    "chapters": 8,
+    "verses": 117
+  },
+  {
+    "path": "wlc/Isa.xml",
+    "bytes": 1548674,
+    "sha256": "0807678de609bdef284bed5400b94ddab570d101b593c7f59ae1939015572fa2",
+    "book": "Isaiah",
+    "tokens": 16932,
+    "chapters": 66,
+    "verses": 1291
+  },
+  {
+    "path": "wlc/Jer.xml",
+    "bytes": 1977728,
+    "sha256": "1a7ad7bc26a2cae1d3964230e8eb73043bc1f32505cb86cd69a25261dc39f493",
+    "book": "Jeremiah",
+    "tokens": 21836,
+    "chapters": 52,
+    "verses": 1364
+  },
+  {
+    "path": "wlc/Lam.xml",
+    "bytes": 167766,
+    "sha256": "be68fc6a913313367280c2596e28733ee8cf877c12a65227237733b40d0248c4",
+    "book": "Lamentations",
+    "tokens": 1542,
+    "chapters": 5,
+    "verses": 154
+  },
+  {
+    "path": "wlc/Ezek.xml",
+    "bytes": 1724378,
+    "sha256": "90bf8adfa66b2f6695c702263fe668755c99c6afc386202c12de4f704f5d4e46",
+    "book": "Ezekiel",
+    "tokens": 18730,
+    "chapters": 48,
+    "verses": 1273
+  },
+  {
+    "path": "wlc/Dan.xml",
+    "bytes": 569236,
+    "sha256": "bc69d0fa9708dacb11ea6d587509250bf1bcc1b4343eac2d6e97f8b41518fc0d",
+    "book": "Daniel",
+    "tokens": 5919,
+    "chapters": 12,
+    "verses": 357
+  },
+  {
+    "path": "wlc/Hos.xml",
+    "bytes": 236712,
+    "sha256": "f38ae44a3a97d142768bd5f4d40e77b69265184f9a5aec9e6af1b9b226e8daae",
+    "book": "Hosea",
+    "tokens": 2381,
+    "chapters": 14,
+    "verses": 197
+  },
+  {
+    "path": "wlc/Joel.xml",
+    "bytes": 105277,
+    "sha256": "c0fefc6881afe949b023968106cdccc05a690734b8bb6e9aa48914d77e5369af",
+    "book": "Joel",
+    "tokens": 957,
+    "chapters": 4,
+    "verses": 73
+  },
+  {
+    "path": "wlc/Amos.xml",
+    "bytes": 201588,
+    "sha256": "6ad94c6a18076762f1a458720c62156d354e5111ee25719b7792b70792d0084d",
+    "book": "Amos",
+    "tokens": 2042,
+    "chapters": 9,
+    "verses": 146
+  },
+  {
+    "path": "wlc/Obad.xml",
+    "bytes": 44626,
+    "sha256": "1e893e552a7ed7e2e6d4048637ff5da8a2853a9e4432f4095cede80b959d850c",
+    "book": "Obadiah",
+    "tokens": 291,
+    "chapters": 1,
+    "verses": 21
+  },
+  {
+    "path": "wlc/Jonah.xml",
+    "bytes": 80534,
+    "sha256": "1e1afcc3aaba1399d5c884ee106894c6bfca87c8c81fa57783ab75a923eee17d",
+    "book": "Jonah",
+    "tokens": 688,
+    "chapters": 4,
+    "verses": 48
+  },
+  {
+    "path": "wlc/Mic.xml",
+    "bytes": 145482,
+    "sha256": "267e111adc1b941e32444816af07aa136ecde02cb315cd42597f78b393e67a01",
+    "book": "Micah",
+    "tokens": 1396,
+    "chapters": 7,
+    "verses": 105
+  },
+  {
+    "path": "wlc/Nah.xml",
+    "bytes": 69823,
+    "sha256": "5993b28bdbee3c922e3e93002d343a655493e8bd45e3472f3b62d77beadcb62c",
+    "book": "Nahum",
+    "tokens": 558,
+    "chapters": 3,
+    "verses": 47
+  },
+  {
+    "path": "wlc/Hab.xml",
+    "bytes": 79467,
+    "sha256": "2592b212d816775adc8dac46bd0c46263982c308a186dde64dfb8239c57bd2d1",
+    "book": "Habakkuk",
+    "tokens": 671,
+    "chapters": 3,
+    "verses": 56
+  },
+  {
+    "path": "wlc/Zeph.xml",
+    "bytes": 87313,
+    "sha256": "eb5bd2a745fba1ffeed31dfafd834ce7c290929c992390be1a2b9451d22dea2e",
+    "book": "Zephaniah",
+    "tokens": 767,
+    "chapters": 3,
+    "verses": 53
+  },
+  {
+    "path": "wlc/Hag.xml",
+    "bytes": 71754,
+    "sha256": "26ebbae4fe491cf89ce70e1264cbcbf66a562b497cb214b677e67a9a43ad545c",
+    "book": "Haggai",
+    "tokens": 600,
+    "chapters": 2,
+    "verses": 38
+  },
+  {
+    "path": "wlc/Zech.xml",
+    "bytes": 300202,
+    "sha256": "2e287c8d0e0abd3bf601eb8ef9b4ee6ca3ae12cf36c0ed1612a7dcca54a2e777",
+    "book": "Zechariah",
+    "tokens": 3128,
+    "chapters": 14,
+    "verses": 211
+  },
+  {
+    "path": "wlc/Mal.xml",
+    "bytes": 95722,
+    "sha256": "1583e6a701406dce7b8c2bf85e3522ec31383756de130685fc7c2eb6df8964b2",
+    "book": "Malachi",
+    "tokens": 876,
+    "chapters": 3,
+    "verses": 55
+  }
+]

@@ -1,0 +1,27 @@
+[
+  {
+    "path": "63-Lk-morphgnt.txt",
+    "bytes": 55462,
+    "sha256": "b7a318dbe68f786644a5f95a94ed40c9005a79a4aa2aa926ac41b45f55e0682c"
+  },
+  {
+    "path": "71-Php-morphgnt.txt",
+    "bytes": 28341,
+    "sha256": "1780d60b1055739a0ffb6ea6fdce8962c3cfaeb7c62969ebe430739048d02150"
+  },
+  {
+    "path": "Judg.6.xml",
+    "bytes": 60389,
+    "sha256": "20786d42fc0c0b2d04eddfef0063b334f1c380ab60a72ee907ea6f4d05e9e735"
+  },
+  {
+    "path": "judges.json",
+    "bytes": 121887,
+    "sha256": "67ac08be3fe15f39e930e3ace75074042a339a0c2f674db1f1b6e32649804fbd"
+  },
+  {
+    "path": "swete.tsv",
+    "bytes": 1674,
+    "sha256": "209564ce8703a0ef5c66007ee0c60e847f165cfed8205f361882bccdb872a846"
+  }
+]

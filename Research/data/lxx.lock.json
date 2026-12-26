@@ -1,0 +1,592 @@
+[
+  {
+    "path": "db/seeds/lxx_morph/genesis.json",
+    "blob": "a4b2711bad421ec0aee63530b58b427de0fdab50",
+    "bytes": 11429953,
+    "sha256": "5fe6e515f018585edb59bd3aa0a9a81f22cd6a87a4d10d02723423ea9329f93c",
+    "book": "Genesis",
+    "tokens": 32566,
+    "chapters": 50,
+    "verses": 1531
+  },
+  {
+    "path": "db/seeds/lxx_morph/exodus.json",
+    "blob": "0c9c303f6fb35e8dfabf25a8aab79c77b6692cfd",
+    "bytes": 8659594,
+    "sha256": "c5a775d14720b26c70dfcdb72c3c473ac21c33894714ebd85d03f132ebf45267",
+    "book": "Exodus",
+    "tokens": 24816,
+    "chapters": 40,
+    "verses": 1163
+  },
+  {
+    "path": "db/seeds/lxx_morph/leviticus.json",
+    "blob": "bcae642f125854448b67dadc8ca4ae10e4ee7dcc",
+    "bytes": 6762634,
+    "sha256": "1d8804b122df867eede51dee6086b1f4d36b7f43b0b11b77a6bffa6d3753a57c",
+    "book": "Leviticus",
+    "tokens": 19082,
+    "chapters": 27,
+    "verses": 859
+  },
+  {
+    "path": "db/seeds/lxx_morph/numbers.json",
+    "blob": "818cb232e429a723b8aaa4853f52656539bc66bc",
+    "bytes": 8812875,
+    "sha256": "4c9ad08ef76e632ca6a6e90e7ad81d162831a856489d5febf672ac705c30e2a9",
+    "book": "Numbers",
+    "tokens": 25059,
+    "chapters": 36,
+    "verses": 1287
+  },
+  {
+    "path": "db/seeds/lxx_morph/deuteronomy.json",
+    "blob": "b9dc59e0d0e392b71c473285a54221e0208b63a4",
+    "bytes": 8438331,
+    "sha256": "4f3f3251a5182071d3482753ba9c7208d527705dee418846499134cd19aa46dc",
+    "book": "Deuteronomy",
+    "tokens": 22990,
+    "chapters": 34,
+    "verses": 959
+  },
+  {
+    "path": "db/seeds/lxx_morph/joshua.json",
+    "blob": "d8b93b36f2c58ef011cf816c32a2f707e387686c",
+    "bytes": 401541,
+    "sha256": "e557c47fff22f12cfe3fc88ca06f19d4cf0058e29119700360a104d4c97cafe4",
+    "book": "Joshua",
+    "tokens": 1064,
+    "chapters": 3,
+    "verses": 95
+  },
+  {
+    "path": "db/seeds/lxx_morph/judges.json",
+    "blob": "a7e3a45bca80a303f5974b53320a8ec82b0a80ac",
+    "bytes": 5830428,
+    "sha256": "837ced839fb303041a19a1132d9ea80de2a297f6db3b41ea9d8643d59db41dbc",
+    "book": "Judges",
+    "tokens": 15947,
+    "chapters": 21,
+    "verses": 618
+  },
+  {
+    "path": "db/seeds/lxx_morph/ruth.json",
+    "blob": "836225c8f7048552282aebb7db7c42fdaabf5ee1",
+    "bytes": 706642,
+    "sha256": "12a6e181fca2a04b6f073974af676a9c6a32f144062541d370d20af6c3d6e249",
+    "book": "Ruth",
+    "tokens": 2072,
+    "chapters": 4,
+    "verses": 85
+  },
+  {
+    "path": "db/seeds/lxx_morph/judith.json",
+    "blob": "49c21f4ed65ebdce7c4c6695de8fb54efd21a1cc",
+    "bytes": 3051801,
+    "sha256": "5287aa38c8d1f69f21dccf7ac09c1b729cdda5a950130e495216b696d715d9fd",
+    "book": "Judith",
+    "tokens": 9174,
+    "chapters": 16,
+    "verses": 340
+  },
+  {
+    "path": "db/seeds/lxx_morph/tobit.json",
+    "blob": "e8d61597256a4633d58de46f46262a2ac0304f55",
+    "bytes": 1833383,
+    "sha256": "a9db93bc059087940c9a81060a4df706583548841b44b9c0e74f7cfe6dcf4f6e",
+    "book": "Tobit",
+    "tokens": 5503,
+    "chapters": 14,
+    "verses": 248
+  },
+  {
+    "path": "db/seeds/lxx_morph/odes.json",
+    "blob": "94a5c76c0f157d7ca2c75204c8b844816c85b4ae",
+    "bytes": 1395894,
+    "sha256": "15e94df9faed3d8e0ca0863e3958df92fffa8b6443642160bfeb19a93f03c55e",
+    "book": "Odes",
+    "tokens": 4149,
+    "chapters": 14,
+    "verses": 275
+  },
+  {
+    "path": "db/seeds/lxx_morph/proverbs.json",
+    "blob": "5fcf03a49425ce02a994499620261e16485fa58e",
+    "bytes": 4027874,
+    "sha256": "7791907ce0c410bdb99502db909bd417d3dc26261b4959aa1f6f02033d8e5de5",
+    "book": "Proverbs",
+    "tokens": 11164,
+    "chapters": 31,
+    "verses": 891
+  },
+  {
+    "path": "db/seeds/lxx_morph/ecclesiastes.json",
+    "blob": "38d822679c654dfe6b13ed015b33543fe40c8527",
+    "bytes": 1620031,
+    "sha256": "0ec029295874df2ef0d6b6742abf8cb62dc045136187eed19a73e6d9a3a1da24",
+    "book": "Ecclesiastes",
+    "tokens": 4546,
+    "chapters": 12,
+    "verses": 222
+  },
+  {
+    "path": "db/seeds/lxx_morph/wisdom.json",
+    "blob": "920aa9c447bf4f1343c731dc247285b9e31446f0",
+    "bytes": 2478751,
+    "sha256": "7f9d3b980434866bfa6fcf4cb6e2cd772e7956e88da7002efaa0e84378a494fa",
+    "book": "Wisdom",
+    "tokens": 6943,
+    "chapters": 19,
+    "verses": 435
+  },
+  {
+    "path": "db/seeds/lxx_morph/sirach.json",
+    "blob": "436ce89f4d23c74b1bbb26370fc62b8ff3d1a5b9",
+    "bytes": 6744974,
+    "sha256": "638ba7116a5b83a3b4ab33a61bf49234187788c876d2b1d0c0ecced7e6c38671",
+    "book": "Sirach",
+    "tokens": 18658,
+    "chapters": 52,
+    "verses": 1402
+  },
+  {
+    "path": "db/seeds/lxx_morph/hosea.json",
+    "blob": "8dc0efe33e5d5bc86827f54a66140b2bd3196b18",
+    "bytes": 1411721,
+    "sha256": "763cc20b7e5ed28e5fa9df6ef7d75e2fa3a0b569e8a72b1239ba07faa55eec00",
+    "book": "Hosea",
+    "tokens": 3933,
+    "chapters": 14,
+    "verses": 197
+  },
+  {
+    "path": "db/seeds/lxx_morph/amos.json",
+    "blob": "ca8f6c2053ca567914722c452c7825e56930bc97",
+    "bytes": 1129794,
+    "sha256": "2ab673cf0da4e9f6cac8189ee52c2c02c067135121d26825867cbec65060baf1",
+    "book": "Amos",
+    "tokens": 3210,
+    "chapters": 9,
+    "verses": 146
+  },
+  {
+    "path": "db/seeds/lxx_morph/micah.json",
+    "blob": "54ea6ef12292cb0b8357a7e4e79268f2ecb8a1f3",
+    "bytes": 839185,
+    "sha256": "16867e697de12111501605376392a1e719443e01ca9442be1df92cab4455c263",
+    "book": "Micah",
+    "tokens": 2368,
+    "chapters": 7,
+    "verses": 105
+  },
+  {
+    "path": "db/seeds/lxx_morph/joel.json",
+    "blob": "cfa3ce34c1d7d570b91c24cae8a5e70a00078457",
+    "bytes": 561697,
+    "sha256": "4b58a84db9cb7fd55cb86dfa59ee156353f99f2f8f4204f9f56651bd3a478951",
+    "book": "Joel",
+    "tokens": 1580,
+    "chapters": 4,
+    "verses": 73
+  },
+  {
+    "path": "db/seeds/lxx_morph/obadiah.json",
+    "blob": "ba0660d59e36beb5a93a05b29b033c0c1372eaeb",
+    "bytes": 169138,
+    "sha256": "18b0b99642017122009ab3ae27c60c01e1cf7dd30b81ba165b19af4e7042363c",
+    "book": "Obadiah",
+    "tokens": 472,
+    "chapters": 1,
+    "verses": 21
+  },
+  {
+    "path": "db/seeds/lxx_morph/jonah.json",
+    "blob": "24a604ff2299aefee8f4714eebf269a7e269ed38",
+    "bytes": 382971,
+    "sha256": "39418f1e1eba39407ce3b57e6d93c6e3262ec3429d5159d2e6b622fdaa4351e0",
+    "book": "Jonah",
+    "tokens": 1090,
+    "chapters": 4,
+    "verses": 48
+  },
+  {
+    "path": "db/seeds/lxx_morph/nahum.json",
+    "blob": "e9274106c155d8900af336c89d29055cd2d47b7d",
+    "bytes": 335462,
+    "sha256": "c7f807601d0e3f96324a2d3722d87d18abae71bd877ef5c1ef70cb002f64d817",
+    "book": "Nahum",
+    "tokens": 937,
+    "chapters": 3,
+    "verses": 47
+  },
+  {
+    "path": "db/seeds/lxx_morph/habakkuk.json",
+    "blob": "e9c8131903cc1842b11249ec9f60e3ac78af017d",
+    "bytes": 390045,
+    "sha256": "b9152de8edb5bd52f16d6b4c307c034f57fa92540a5b80bd43c3a779740827de",
+    "book": "Habakkuk",
+    "tokens": 1105,
+    "chapters": 3,
+    "verses": 56
+  },
+  {
+    "path": "db/seeds/lxx_morph/zephaniah.json",
+    "blob": "ebc3bf19074c2c6d96f068f679bcf6dab6c2ee76",
+    "bytes": 434616,
+    "sha256": "56c9b5d8f351e938b4568e13acb2993fbaff1319852d8648af1ee66e870a216b",
+    "book": "Zephaniah",
+    "tokens": 1223,
+    "chapters": 3,
+    "verses": 53
+  },
+  {
+    "path": "db/seeds/lxx_morph/haggai.json",
+    "blob": "7129c2a804ad302981ad13fa665090bc90668f85",
+    "bytes": 335739,
+    "sha256": "3af627ccbb5fb24410d28a6d056706b4503a6bf763329e734aaaf91d5ddc0f6c",
+    "book": "Haggai",
+    "tokens": 947,
+    "chapters": 2,
+    "verses": 38
+  },
+  {
+    "path": "db/seeds/lxx_morph/zechariah.json",
+    "blob": "d557b5274df7e2b1bb039e7ab2a700fc8cd8cd83",
+    "bytes": 1793810,
+    "sha256": "9075dbcffbcbe5f2ad0f03a51e428a5804b4d49eeeea11aec470c1b1bcc0dc34",
+    "book": "Zechariah",
+    "tokens": 4963,
+    "chapters": 14,
+    "verses": 211
+  },
+  {
+    "path": "db/seeds/lxx_morph/malachi.json",
+    "blob": "fec33601e6beed94ae05ae7c0152a9abc21916ec",
+    "bytes": 504320,
+    "sha256": "0077c77b19e9636a58cd07ae168c9032d7773403627ee169b712da962e7b1eb8",
+    "book": "Malachi",
+    "tokens": 1416,
+    "chapters": 3,
+    "verses": 55
+  },
+  {
+    "path": "db/seeds/lxx_morph/isaiah.json",
+    "blob": "dd5bbcbf2cc84771bdfd09d611e4e73b9fdfd9ee",
+    "bytes": 9688582,
+    "sha256": "c60980806a91bfde385004f5bbc030268f95803503527224ba760330390bed56",
+    "book": "Isaiah",
+    "tokens": 27076,
+    "chapters": 66,
+    "verses": 1289
+  },
+  {
+    "path": "db/seeds/lxx_morph/baruch.json",
+    "blob": "2c48d7745e3d021e6830a8bc1822f33c114c3237",
+    "bytes": 855824,
+    "sha256": "79815eead7e72b7aeba13da4ca5eec3d0c60ac9da40c04f7b667cdc8d0da4f44",
+    "book": "Baruch",
+    "tokens": 2608,
+    "chapters": 5,
+    "verses": 141
+  },
+  {
+    "path": "db/seeds/lxx_morph/lamentations.json",
+    "blob": "54e7ffc16ea8970571ec5c535b8d0543cd788b0b",
+    "bytes": 801659,
+    "sha256": "246d5e7108b349d8a6bb77b950db2537bce1e5b4f47e1b6e3c6e93149eecffae",
+    "book": "Lamentations",
+    "tokens": 2369,
+    "chapters": 5,
+    "verses": 150
+  },
+  {
+    "path": "db/seeds/lxx_morph/ezekiel.json",
+    "blob": "97cee528c69b9dd9b60787e00d5d281631f2e18e",
+    "bytes": 9841961,
+    "sha256": "06f1b82b9c95fc5c2c1735c928cdb44299fea2f8d9b9fc68eda0e14118920a1f",
+    "book": "Ezekiel",
+    "tokens": 29658,
+    "chapters": 48,
+    "verses": 1267
+  },
+  {
+    "path": "db/seeds/lxx_morph/susanna.json",
+    "blob": "5557b7d6d626d67368b20026c73c0dc3443efe22",
+    "bytes": 265692,
+    "sha256": "e037b57448b4c4d93cfaa1c42c74b657998fd4068692904e68b17fe2d31a4cc7",
+    "book": "Susanna",
+    "tokens": 792,
+    "chapters": 1,
+    "verses": 36
+  },
+  {
+    "path": "db/seeds/lxx_morph/daniel.json",
+    "blob": "97a70118f889e06c0065e478a25eb3fd869a2af7",
+    "bytes": 3567218,
+    "sha256": "e85f7d3b8dcb23800a48584141fab751eaf98087bbd73e97a651f7d202f73634",
+    "book": "Daniel",
+    "tokens": 10693,
+    "chapters": 12,
+    "verses": 405
+  },
+  {
+    "path": "db/seeds/lxx_morph/1-samuel.json",
+    "blob": "9e95c8de918f35f9be318d171fe293ac9635c66d",
+    "bytes": 7147024,
+    "sha256": "8bd1346509aaa9804a92a7ebc3c0f2812cb4fb35e61f2d41c14b482e95fd70c5",
+    "book": "1 Samuel",
+    "tokens": 20131,
+    "chapters": 31,
+    "verses": 772
+  },
+  {
+    "path": "db/seeds/lxx_morph/2-samuel.json",
+    "blob": "6a5df9650ed69d825e123d35118ee26ffbef57c7",
+    "bytes": 6337627,
+    "sha256": "680b221e16b413d0de812444cd427c5ed353961606941d60ff188d1de739a884",
+    "book": "2 Samuel",
+    "tokens": 17927,
+    "chapters": 24,
+    "verses": 695
+  },
+  {
+    "path": "db/seeds/lxx_morph/1-kings.json",
+    "blob": "dfadb0d78b8f8581f7aa967e8c5b27bbf5de5bcb",
+    "bytes": 7418191,
+    "sha256": "dd0a7d3a64a6915c750dd99b506ee028bf8146a4a4d2f17ee5c3ce14fc092d7b",
+    "book": "1 Kings",
+    "tokens": 20803,
+    "chapters": 22,
+    "verses": 756
+  },
+  {
+    "path": "db/seeds/lxx_morph/2-kings.json",
+    "blob": "45a69b6c2c1fa900c47ba613364c328b123e9602",
+    "bytes": 6722628,
+    "sha256": "cdaefb4ae43086630fff9acc31c15e29162a906f901c4abe508c30e10f2d8d19",
+    "book": "2 Kings",
+    "tokens": 18853,
+    "chapters": 25,
+    "verses": 719
+  },
+  {
+    "path": "db/seeds/lxx_morph/1-chronicles.json",
+    "blob": "05b8347b1cda46a738e0eb9df517526c4057338f",
+    "bytes": 5843269,
+    "sha256": "e77183a6cbc4f3ef63d3207e237ca8b294ad4f94b5983599b1fc3f7ed1039d6a",
+    "book": "1 Chronicles",
+    "tokens": 16247,
+    "chapters": 29,
+    "verses": 930
+  },
+  {
+    "path": "db/seeds/lxx_morph/2-chronicles.json",
+    "blob": "3d834a0c75e463e3e25576ad27d37347a8db20b5",
+    "bytes": 7147568,
+    "sha256": "b3b52dcd2b60c9881155891a4b309cda85ad5199e980d71f7a78966b87f714de",
+    "book": "2 Chronicles",
+    "tokens": 21355,
+    "chapters": 36,
+    "verses": 821
+  },
+  {
+    "path": "db/seeds/lxx_morph/1-esdras.json",
+    "blob": "8b224253d557a01f488712eca4d7410c77aa8913",
+    "bytes": 3034921,
+    "sha256": "24ea81425f755d853120d0edea9bcd3717e25a91ddb174fdab0c8fc9f3efcb3e",
+    "book": "1 Esdras",
+    "tokens": 8996,
+    "chapters": 9,
+    "verses": 434
+  },
+  {
+    "path": "db/seeds/lxx_morph/2-esdras.json",
+    "blob": "961dcf5d1e8f53ee4f4092b65fe67a562f3e7260",
+    "bytes": 4443176,
+    "sha256": "24177f83c16734702e6f6648887282f56188beff6da1253445fd05fe6f86a55c",
+    "book": "2 Esdras",
+    "tokens": 13266,
+    "chapters": 23,
+    "verses": 672
+  },
+  {
+    "path": "db/seeds/lxx_morph/1-maccabees.json",
+    "blob": "52849cbdc498d09fb9c3abcc597d2e751617250e",
+    "bytes": 6113417,
+    "sha256": "a89c5af1c74838aad604a39bc970330822c209c3311ce8613402ca6ca1da3fcb",
+    "book": "1 Maccabees",
+    "tokens": 18292,
+    "chapters": 16,
+    "verses": 924
+  },
+  {
+    "path": "db/seeds/lxx_morph/2-maccabees.json",
+    "blob": "95858271886113bc4317cb24f778360b07dc35c6",
+    "bytes": 3942103,
+    "sha256": "516c92310f1c42fb534df956e609c21218f2ae13f419b044041c4bd358ce37c7",
+    "book": "2 Maccabees",
+    "tokens": 11917,
+    "chapters": 15,
+    "verses": 555
+  },
+  {
+    "path": "db/seeds/lxx_morph/3-maccabees.json",
+    "blob": "ae8c0712dac68ccc09e8a1083121bf968b1e15b3",
+    "bytes": 1692065,
+    "sha256": "57d1e547412f58b55bcca291cd50bb944f312dee69ad68a14c15b3f7e577dbb4",
+    "book": "3 Maccabees",
+    "tokens": 5110,
+    "chapters": 7,
+    "verses": 228
+  },
+  {
+    "path": "db/seeds/lxx_morph/4-maccabees.json",
+    "blob": "4012146816bc0c8f4694361d7b8d44055f1e1bbb",
+    "bytes": 2611096,
+    "sha256": "690ff255a00eb3cef5dbceac3c1a26180c828b0ddd2453267490bcea11484322",
+    "book": "4 Maccabees",
+    "tokens": 7859,
+    "chapters": 18,
+    "verses": 479
+  },
+  {
+    "path": "db/seeds/lxx_morph/psalms-lxx.json",
+    "blob": "7346b2cb1d240a51f5618cfddceb1aed6d75cfbf",
+    "bytes": 12535016,
+    "sha256": "a34b87a5fbe2857fb453c3bd1bcd2cb0408bb2522b409b6e44d678356ee08103",
+    "book": "Psalms",
+    "tokens": 34964,
+    "chapters": 151,
+    "verses": 2533
+  },
+  {
+    "path": "db/seeds/lxx_morph/jeremiah-lxx.json",
+    "blob": "6377a10ef413099f2410d05c0572d276e31906d6",
+    "bytes": 10321880,
+    "sha256": "a4a26e8cc396d3c810872cf6d0f0705de215a8580e1faea6232402c0009086e1",
+    "book": "Jeremiah",
+    "tokens": 28952,
+    "chapters": 52,
+    "verses": 1298
+  },
+  {
+    "path": "db/seeds/lxx_morph/esther-greek.json",
+    "blob": "b0600c4f36c175c82faa7fdbaba3efde30583ebf",
+    "bytes": 1948678,
+    "sha256": "debe93c2db86a880f4753398bcf55693dc27393b8d0a6ef41930aef78e359071",
+    "book": "Esther",
+    "tokens": 5843,
+    "chapters": 10,
+    "verses": 164
+  },
+  {
+    "path": "db/seeds/lxx_morph/song-of-solomon.json",
+    "blob": "d1e83037252e86e9166ef6f9ab66ab5cf6545d03",
+    "bytes": 729380,
+    "sha256": "8efc4e63e397f3fe5fb72780c760ab6934bfafafea0c61799e26abe90ecf955e",
+    "book": "Song of Songs",
+    "tokens": 2025,
+    "chapters": 8,
+    "verses": 117
+  },
+  {
+    "path": "db/seeds/lxx_morph/job-lxx.json",
+    "blob": "e459404b05f0fe6b186142a1abf6379516af9d36",
+    "bytes": 4814284,
+    "sha256": "f58e3906448a5e892da5d8b6dcc01a732284c68985d926e2d1517e6eea61e837",
+    "book": "Job",
+    "tokens": 13561,
+    "chapters": 42,
+    "verses": 1069
+  },
+  {
+    "path": "db/seeds/lxx_morph/bel-and-the-dragon.json",
+    "blob": "7553ef4b244957ca79b6544546268b2ca3ac2206",
+    "bytes": 299653,
+    "sha256": "c6aa2dbab7d876bf17eef5c195244f5952bf4f6c775d40db892bbcd9a2fd8d5e",
+    "book": "Bel and the Dragon",
+    "tokens": 892,
+    "chapters": 1,
+    "verses": 36
+  },
+  {
+    "path": "db/seeds/lxx_morph/susanna-theodotion.json",
+    "blob": "bd2930c0613501dd8855aa4451d6564f8a64fcfd",
+    "bytes": 378594,
+    "sha256": "8b9ea448e3b747184a7233591f6a596d8b4ba228f9c26acf63d58e62a8914bfc",
+    "book": "Susanna (Theodotion)",
+    "tokens": 1134,
+    "chapters": 1,
+    "verses": 64
+  },
+  {
+    "path": "db/seeds/lxx_morph/daniel-theodotion.json",
+    "blob": "60e72c078cdb2de6d31608b0deda4bbb23e30c33",
+    "bytes": 3489237,
+    "sha256": "d762228b344c90b862038bc6da3c22e1a600453f083dcaeda9afe34c47f7c844",
+    "book": "Daniel (Theodotion)",
+    "tokens": 10453,
+    "chapters": 12,
+    "verses": 424
+  },
+  {
+    "path": "db/seeds/lxx_morph/bel-and-the-dragon-theodotion.json",
+    "blob": "97a613ac99d9e53e802245e684431446e97618b3",
+    "bytes": 291482,
+    "sha256": "a7a32901b57b1e5d351cc1c28a8533ad5503bc1bce9d5fe1c48091b67ad79fbb",
+    "book": "Bel and the Dragon (Theodotion)",
+    "tokens": 871,
+    "chapters": 1,
+    "verses": 42
+  },
+  {
+    "path": "db/seeds/lxx_morph/joshua-vaticanus-b.json",
+    "blob": "96345fa6dfa70776ec38f60b67325ddc3314b497",
+    "bytes": 5496214,
+    "sha256": "aa44e36f355bddb8a0eae163e7e7b9ad6180a5af689da1773c46510a4c5255bf",
+    "book": "Joshua (Vaticanus B)",
+    "tokens": 14896,
+    "chapters": 24,
+    "verses": 643
+  },
+  {
+    "path": "db/seeds/lxx_morph/judges-vaticanus-b.json",
+    "blob": "fd0fdfe299fdfbb2cbbf247c844cd20bd5a38e71",
+    "bytes": 5698755,
+    "sha256": "0a45def6df9ef3648d882b52de3adc8a08fab1f45ddbfb149d7871e3c278ebfa",
+    "book": "Judges (Vaticanus B)",
+    "tokens": 15580,
+    "chapters": 21,
+    "verses": 617
+  },
+  {
+    "path": "db/seeds/lxx_morph/letter-of-jeremiah.json",
+    "blob": "b89635b9b66589d2f56ea4b6c6468934ba407dfe",
+    "bytes": 422461,
+    "sha256": "b6ad7058973e5f6e86fcaf69a7e85d82107a4663bb680f7c516544d92fda66fc",
+    "book": "Letter of Jeremiah",
+    "tokens": 1261,
+    "chapters": 1,
+    "verses": 72
+  },
+  {
+    "path": "db/seeds/lxx_morph/psalms-of-solomon.json",
+    "blob": "68d683a760bb577822b66a39128229f46e8530a7",
+    "bytes": 1622116,
+    "sha256": "380d7eecb9c4f7e380f6662cdd6f4fa40e37fac99d51a60c03539853af40cd2d",
+    "book": "Psalms of Solomon",
+    "tokens": 4846,
+    "chapters": 18,
+    "verses": 293
+  },
+  {
+    "path": "db/seeds/lxx_morph/tobit-sinaiticus.json",
+    "blob": "2966f21d092dffee42ed9d94d5f3216cf4bb3b82",
+    "bytes": 2420755,
+    "sha256": "df2b80518a9a8438b50296e401517244c7711b8dc53ca2003f98ee162f5139b2",
+    "book": "Tobit (Sinaiticus)",
+    "tokens": 7233,
+    "chapters": 14,
+    "verses": 232
+  }
+]

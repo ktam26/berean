@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="only light">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Berean · Word study</title>
+<style>
+:root{color-scheme:only light;--g:#8A5A2B;--ink:#2B241B;--mut:#6E6252;--paper:#F4EFE5;--panel:#F8F4EC;--card:#FCF9F3;--rule:#DCD1BF;--wash:#EFE2CB;--serif:ui-serif,"New York",Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif;overflow-wrap:anywhere}
+main{padding:12px clamp(12px,4vw,22px) 16px;max-width:900px;margin:auto}
+header,.row,.brand,form,label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header,form{border-bottom:1px solid var(--rule);padding-bottom:10px}
+.brand{font:bold 22px var(--serif);letter-spacing:-.6px}
+svg,a,button,summary,em{color:var(--g)}
+h1{font: bold 25px var(--serif);margin:14px 0 8px;letter-spacing:-.6px}
+h2{color:var(--mut);font-size:11px;letter-spacing:1.3px;text-transform:uppercase;margin:14px 0 6px}
+p{margin:8px 0}small,label,#status{font-size:13px;color:var(--mut)}
+button,input,select{font:inherit;accent-color:var(--g);color:inherit}
+input,select,button{border-radius:7px;padding:6px 9px;border:1px solid var(--rule);background:var(--card);max-width:100%}
+input[type=checkbox]{margin:0;width:16px;height:16px;flex:none}
+button,a,select,summary,input[type=checkbox]{cursor:pointer}
+button{color:var(--g);font-weight:600;font-size:13px}
+button:hover,summary:hover{background:var(--wash)}
+button[type=submit]{color:var(--card);background:var(--g);min-height:35px}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+form{padding-top:12px;align-items:end}
+#lookup label{display:grid;gap:3px;flex:1 1 54px}
+#lookup label:first-child{flex:3 1 112px}
+#lookup input{width:100%;font-size:16px;padding:5px}
+#choices{flex-basis:100%}
+#choices>div{border-top:1px solid var(--rule);padding:9px 0}
+#choices label{color:var(--ink);font-size:14px}
+#choices small{display:block;margin-left:24px}
+#status:empty,[hidden]{display:none}
+.text{font:22px/1.65 var(--serif);margin:9px 0 14px}
+.words{border-radius:9px;background:var(--card);margin:12px 0;max-height:340px;overflow:auto}
+details+details{border-top:1px solid var(--rule)}
+summary{padding:10px;display:grid;align-items:center;gap:6px;grid-template-columns:31% 1fr 25% 12px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'+';font-size:16px}
+details[open] summary{background:var(--wash)}
+details[open] summary:after{content:'−'}
+strong{display:block;color:var(--ink);font:20px var(--serif)}
+em{font:italic 14px var(--serif)}
+code{color:var(--mut);font:11px/1.5 ui-monospace,Menlo,monospace;text-align:right}
+.detail{padding:9px 12px;border-left:2px solid var(--g)}
+.detail p{margin:2px 0 5px}
+@media(max-width:480px){summary{grid-template-columns:1fr 1fr 12px}code{grid-area:2/1/3/3;text-align:left}#lookup label:first-child{flex-basis:100%}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 5Q7 3 12 7Q17 3 22 5V20Q17 18 12 21Q7 18 2 20Z M12 7V21 M12 1V3 M5 9L9 10 M19 9L15 10"/></svg>Berean</div>
+<button id="sources" aria-controls="settings" aria-expanded="false" disabled>Sources</button>
+</header>
+<form id="settings" hidden>
+<label>Study focus <select id="preset"><option>Greek exegesis</option><option>Biblical theology</option><option>Custom</option></select></label>
+<div id="choices"></div>
+<button type="submit">Save sources</button>
+<button type="button" id="close">Close</button>
+</form>
+<form id="lookup" hidden>
+<label>Book<input id="book" required maxlength="60" pattern=".*\S.*"></label>
+<label>Chapter<input id="chapter" required type="number" min="1"></label>
+<label>From<input id="start" required type="number" min="1"></label>
+<label>To<input id="end" type="number" min="1"></label>
+<button type="submit">Study</button>
+</form>
+<p role="status" id="status">Connecting to Berean…</p>
+<div class="row" id="controls" hidden>
+<h1 id="title"></h1>
+<select aria-label="Select verse" id="verse"></select>
+<label id="order"><input type="checkbox" id="gloss">Gloss first</label>
+</div>
+<button id="more" hidden>Load more words</button>
+<div id="reading"></div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+function el(tag, text, className) {
+  const n = document.createElement(tag);
+  if (text != null) n.textContent = text;
+  if (className) n.className = className;
+  return n;
+}
+const statusText = value => { $('status').textContent = value || ''; };
+const pending = new Map();
+let sequence = 0, origin, ready = false, busy = false;
+function send(payload) {
+  parent.postMessage({jsonrpc:'2.0', ...payload}, origin && origin !== 'null' ? origin : '*');
+}
+function request(method,params) {
+  const id = ++sequence;
+  return new Promise((resolve,reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('No response from the host. Please try again.'));
+    }, 30000);
+    pending.set(id,{resolve,reject,timer});
+    send({method,params,id});
+  });
+}
+window.addEventListener('message', event => {
+  const m = event.data;
+  if (event.source !== parent || (origin !== undefined && event.origin !== origin) || m?.jsonrpc !== '2.0') return;
+  if (!m.method && pending.has(m.id)) {
+    const r = pending.get(m.id);
+    clearTimeout(r.timer);
+    pending.delete(m.id);
+    if (m.error) r.reject(new Error(m.error.message || 'Host request failed.'));
+    else {
+      origin = event.origin;
+      r.resolve(m.result);
+    }
+  } else if (ready && m.method === 'ui/notifications/tool-result') {
+    try { render(m.params); } catch (error) { statusText(error.message); }
+  } else if (ready && m.method === 'ui/resource-teardown') {
+    ready = false;
+    observer.disconnect();
+    send({id:m.id,result:{}});
+  } else if (ready && m.method === 'ping') send({id:m.id,result:{}});
+});
+const observer = new ResizeObserver(() => {
+  if (ready) send({method:'ui/notifications/size-changed',params:{height:Math.ceil(document.body.getBoundingClientRect().height)}});
+});
+async function connect() {
+  if (window === parent) return statusText('Open this study inside ChatGPT to connect to Berean.');
+  const host = await request('ui/initialize',{appInfo:{name:'Berean',version:'1.0.0'},appCapabilities:{},protocolVersion:'2026-01-26'});
+  if (host?.protocolVersion !== '2026-01-26') throw new Error('This host needs a compatible MCP Apps version.');
+  ready = true;
+  statusText('Loading study…');
+  send({method:'ui/notifications/initialized',params:{}});
+  observer.observe(document.body);
+}
+async function call(name,args) {
+  if (busy || !ready) return;
+  busy = true;
+  const controls = document.querySelectorAll('form input,form select,button');
+  controls.forEach(n => n.disabled = true);
+  statusText(name === 'configure_sources' ? 'Saving sources…' : 'Loading passage…');
+  try {
+    const result = await request('tools/call',{name,arguments:args});
+    const previous = verses.length && name==='configure_sources' ? {book:$('book').value,chapter:Number($('chapter').value),start:Number($('start').value),end:Number($('end').value)||Number($('start').value)} : null;
+    render(result, name, args.offset);
+    if (previous) render(await request('tools/call',{name:'study_passage',arguments:previous}),'study_passage',0);
+  } catch (error) { statusText(error.message); }
+  finally {
+    busy = false;
+    controls.forEach(n => n.disabled = false);
+    $('sources').disabled = !sources.length;
+  }
+}
+function citation(title,url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return el('span',title); }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return el('span',title);
+  const a = el('a',title);
+  a.href = parsed.href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.onclick = async event => {
+    event.preventDefault();
+    try {
+      const result = await request('ui/open-link',{url:parsed.href});
+      if (result?.isError) throw new Error();
+    } catch { statusText('Could not open the citation. Copy this address instead — ' + parsed.href); }
+  };
+  return a;
+}
+let sources = [], profile = {}, verses = [];
+function settings(open) {
+  $('settings').hidden = !open;
+  $('sources').setAttribute('aria-expanded',String(open));
+  if (!open) return;
+  $('preset').value = profile.preset || 'Custom';
+  $('choices').replaceChildren();
+  for (const s of sources) {
+    const row = el('div'), label = el('label'), check = el('select');
+    check.dataset.id = s.id;
+    for (const [key,title] of Object.entries({primary:'Primary',secondary:'Secondary',request:'On request',excluded:'Excluded'}))
+      check.append(new Option(title,key));
+    check.value = profile.enabled?.includes(s.id) ? profile.levels?.[s.id] || 'primary' : 'excluded';
+    label.append(el('span',s.title),check);
+    const meta = el('small');
+    meta.append(citation(s.edition || 'Source',s.url),s.license ? ' · ' + s.license : '');
+    row.append(label,meta);
+    $('choices').append(row);
+  }
+}
+const checks = () => [...$('choices').querySelectorAll('select')];
+$('preset').onchange = () => {
+  const preset = $('preset').value;
+  if (preset === 'Custom') return;
+  for (const item of checks()) if (item.value !== 'excluded') item.value = preset==='Greek exegesis' && ['oshb','bdb'].includes(item.dataset.id) ? 'request' : ['lxx','swete'].includes(item.dataset.id) ? 'secondary' : 'primary';
+};
+$('sources').onclick = () => settings($('settings').hidden);
+$('close').onclick = () => settings(false);
+$('settings').onsubmit = event => {
+  event.preventDefault();
+  const levels = Object.fromEntries(checks().filter(n=>n.value!=='excluded').map(n=>[n.dataset.id,n.value]));
+  const enabled = Object.keys(levels);
+  if (!enabled.length) return statusText('Choose at least one source.');
+  call('configure_sources',{preset:$('preset').value,enabled,levels});
+};
+$('lookup').onsubmit = event => {
+  event.preventDefault();
+  const start = Number($('start').value), end = Number($('end').value) || start;
+  if (end < start || end - start >= 25) return statusText('Choose 1 to 25 consecutive verses.');
+  call('study_passage',{book:$('book').value.trim(),chapter:Number($('chapter').value),start,end});
+};
+// A reading aid for Greek spelling. Hebrew pointing requires a source-provided reading.
+const greek = new Map([...('αβγδεζηθικλμνξοπρσςτυφχψω')].map((c,i) => [c,'a b g d e z ē th i k l m n x o p r s s t y ph ch ps ō'.split(' ')[i]]));
+function romanize(surface) {
+  const s = surface.normalize('NFD').toLowerCase();
+  if (!/[α-ω]/u.test(s)) return '';
+  return s.replace(/[\u0300-\u0313\u0315-\u0344]/gu,'')
+    .replace(/^ρ\u0314/u,'rh').replace(/^([αεηιουω][ιυ]?)\u0314/u,'h$1')
+    .replace(/\u0345/gu,'i').replace(/γ(?=[γκξχ])/gu,'n').replace(/ου/gu,'ou')
+    .replace(/[α-ω]/gu,c => greek.get(c) || c);
+}
+function word(t,source) {
+  const details = el('details'), summary = el('summary'), spelling = el('span');
+  const surface = el('strong',t.surface);
+  surface.dir = 'auto';
+  spelling.append(surface,el('em',t.transliteration || romanize(t.surface)));
+  const gloss = el('small',t.gloss || '—');
+  if ($('gloss').checked) summary.append(gloss,spelling);
+  else summary.append(spelling,gloss);
+  summary.append(el('code',t.morph));
+  const body = el('div',null,'detail');
+  for (const [name,value] of [['Lemma',t.lemma],['Morphology',t.morph],['Grammar',t.grammar],['Editorial gloss',t.gloss]]) {
+    if (!value) continue;
+    const p = el('p');
+    p.append(el('b',name+' '),el('bdi',value));
+    body.append(p);
+  }
+  body.append(citation(t.citation || source.title || t.source,t.url || source.url));
+  const output = el('div');
+  output.setAttribute('aria-live','polite');
+  function action(label,name,args) {
+    const b = el('button',label);
+    b.type = 'button';
+    b.onclick = async () => {
+      output.textContent = 'Checking…';
+      try {
+        const r = await request('tools/call',{name,arguments:args});
+        const d = r.structuredContent;
+        if (!d || r.isError) throw Error('Cannot check this record.');
+        output.textContent = d.message || '';
+        for (const e of d.entries || []) output.append(el('p',e.text),citation(e.citation,e.url));
+      } catch (e) { output.textContent = e.message; }
+    };
+    body.append(b);
+  }
+  action('Verify','verify_citation',{citation:t.citation});
+  const lex = t.source==='oshb' ? 'bdb' : 'abbott-smith';
+  if (t.lemma && profile.enabled?.includes(lex)) action(lex==='bdb'?'BDB outline':'Abbott-Smith','lookup_lexicon',{lemma:t.lemma,source:lex});
+  body.append(output);
+  details.append(summary,body);
+  return details;
+}
+function read() {
+  const verse = verses[Number($('verse').value)];
+  $('reading').replaceChildren();
+  $('controls').hidden = !verse;
+  if (!verse) return;
+  $('title').textContent = verse.label;
+  $('order').hidden = !verse.tokens.some(t => t.gloss);
+  const groups = new Map();
+  for (const t of verse.tokens) {
+    if (!groups.has(t.source)) groups.set(t.source,[]);
+    groups.get(t.source).push(t);
+  }
+  for (const [id,tokens] of groups) {
+    const source = sources.find(s => s.id === id) || {title:id};
+    tokens.sort((a,b) => a.position - b.position);
+    const heading = el('h2');
+    heading.append(citation([source.title,source.edition].filter(Boolean).join(' · '),source.url));
+    const text = el('p',tokens.map(t => t.surface).join(' '),'text');
+    text.dir = 'auto';
+    const list = el('div',null,'words');
+    for (const t of tokens) list.append(word(t,source));
+    $('reading').append(heading,text,list);
+    if (source.license) $('reading').append(el('small',source.license));
+  }
+}
+$('verse').onchange = $('gloss').onchange = read;
+let nextPage;
+$('more').onclick = () => { if (nextPage) call('study_passage',nextPage); };
+function render(result, action, offset) {
+  const d = result?.structuredContent;
+  if (!d || result.isError) throw new Error(d?.message || result?.content?.find(item => item.type === 'text')?.text || 'No study data returned.');
+  if (Array.isArray(d.sources)) sources = d.sources;
+  if (d.profile) profile = d.profile;
+  $('lookup').hidden = false;
+  $('sources').disabled = !sources.length;
+  settings(Boolean(sources.length && !profile.configured && !action));
+  const r = d.requested;
+  nextPage = r && Number.isInteger(d.next_offset) && d.next_offset > (offset || 0)
+    ? {book:r.book,chapter:r.chapter,start:r.start,end:r.end,sources:r.sources,offset:d.next_offset} : null;
+  $('more').hidden = !nextPage;
+  const retained = offset ? verses.flatMap(v => v.tokens) : [];
+  const selected = offset ? $('verse').value : '0';
+  const grouped = new Map();
+  for (const t of retained.concat(d.tokens || [])) {
+    if (!t || typeof t.surface !== 'string') continue;
+    const label = t.book+' '+t.chapter+':'+t.verse;
+    if (!grouped.has(label)) grouped.set(label,{label,tokens:[]});
+    grouped.get(label).tokens.push(t);
+  }
+  verses = Array.from(grouped.values());
+  $('verse').replaceChildren();
+  $('verse').hidden = verses.length < 2;
+  verses.forEach((v,i) => $('verse').append(new Option(v.label,i)));
+  if (verses.length) {
+    $('verse').value = selected;
+    const first = r || verses[0].tokens[0];
+    $('book').value = first.book;
+    $('chapter').value = first.chapter;
+    $('start').value = first.start ?? first.verse;
+    $('end').value = first.end ?? verses.at(-1).tokens[0].verse;
+  }
+  read();
+  statusText(nextPage ? 'Showing the first ' + d.next_offset + ' words. The last verse may be incomplete.' : d.message || (verses.length ? '' : action === 'study_passage' ? 'No words found for this passage.' : 'Enter a passage to begin.'));
+}
+connect().catch(error => statusText(error.message));
+</script>
+</body>
+</html>

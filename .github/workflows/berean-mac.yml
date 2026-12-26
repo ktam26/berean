@@ -1,0 +1,42 @@
+name: Build Berean for Mac
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Mac edition
+        type: choice
+        options: [reader, emmaus]
+        default: reader
+      full_library:
+        description: Include Greek NT, Hebrew Bible, Greek OT and both lexicons
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build, sign locally and verify archive
+        env:
+          EDITION: ${{ inputs.edition }}
+          FULL_LIBRARY: ${{ inputs.full_library }}
+        run: |
+          args=()
+          if [[ "$EDITION" == reader ]]; then args+=(--reader); fi
+          if [[ "$FULL_LIBRARY" == true ]]; then
+            python3 Research/lexicon.py --install
+            python3 Research/bdb_lexicon.py --install
+            args+=(--full morphgnt oshb lxx)
+          fi
+          bash Native/build.sh "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Berean-mac-${{ inputs.edition }}
+          path: dist/Berean-mac-*.zip
+          if-no-files-found: error
+          retention-days: 7

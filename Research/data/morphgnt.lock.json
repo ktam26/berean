@@ -1,0 +1,245 @@
+[
+  {
+    "path": "61-Mt-morphgnt.txt",
+    "bytes": 1188216,
+    "sha256": "95b360228bedd1c2d06655469111d3f028a4ce1d46939d440ed549feee8b73ec",
+    "book": "Matthew",
+    "tokens": 18329,
+    "chapters": 28,
+    "verses": 1068
+  },
+  {
+    "path": "62-Mk-morphgnt.txt",
+    "bytes": 742563,
+    "sha256": "4a2d2365cfe3e8d6c20b7c130c2c46363fa4459c3a6004992eba0a18231b183e",
+    "book": "Mark",
+    "tokens": 11286,
+    "chapters": 16,
+    "verses": 673
+  },
+  {
+    "path": "63-Lk-morphgnt.txt",
+    "bytes": 1265076,
+    "sha256": "a6f10ccf27a905f21ecbec96c3c01f220c39dd37aae118022113a52dfeb7528e",
+    "book": "Luke",
+    "tokens": 19446,
+    "chapters": 24,
+    "verses": 1149
+  },
+  {
+    "path": "64-Jn-morphgnt.txt",
+    "bytes": 964787,
+    "sha256": "1b1de3e48e3f3d212ba19c76e5b2f1749833f888f5b52513099ec13cc01b619c",
+    "book": "John",
+    "tokens": 15438,
+    "chapters": 21,
+    "verses": 866
+  },
+  {
+    "path": "65-Ac-morphgnt.txt",
+    "bytes": 1228900,
+    "sha256": "04349afeba263d667698b37d39465d746530434b455fb6ac2941ec5c59fb85ca",
+    "book": "Acts",
+    "tokens": 18412,
+    "chapters": 28,
+    "verses": 1002
+  },
+  {
+    "path": "66-Ro-morphgnt.txt",
+    "bytes": 452306,
+    "sha256": "364b3b57c70e731920c7fa8a61f09ecd53eed858f7f3590596066484d0638cc6",
+    "book": "Romans",
+    "tokens": 7055,
+    "chapters": 16,
+    "verses": 430
+  },
+  {
+    "path": "67-1Co-morphgnt.txt",
+    "bytes": 435113,
+    "sha256": "5233a5b099e2499baed34ec2d6f53ae44545d532a7e2fb12acafcf39ff6fdbf3",
+    "book": "1 Corinthians",
+    "tokens": 6812,
+    "chapters": 16,
+    "verses": 437
+  },
+  {
+    "path": "68-2Co-morphgnt.txt",
+    "bytes": 291615,
+    "sha256": "1742d5076780a5338a858f2d83e615c87b2412cbefa56a4b8e14aa2c0ce326c4",
+    "book": "2 Corinthians",
+    "tokens": 4473,
+    "chapters": 13,
+    "verses": 256
+  },
+  {
+    "path": "69-Ga-morphgnt.txt",
+    "bytes": 145242,
+    "sha256": "ec249897464e8e8992e4869645471d6f3372e7373ba3a5d429516946d8cffada",
+    "book": "Galatians",
+    "tokens": 2226,
+    "chapters": 6,
+    "verses": 149
+  },
+  {
+    "path": "70-Eph-morphgnt.txt",
+    "bytes": 156655,
+    "sha256": "9f6444d3aff9791817c2ad84d8ff5b1c229d18a4e9ab07e5066ceb0068dee397",
+    "book": "Ephesians",
+    "tokens": 2416,
+    "chapters": 6,
+    "verses": 155
+  },
+  {
+    "path": "71-Php-morphgnt.txt",
+    "bytes": 105215,
+    "sha256": "6e6133fba46c164c16264c4d9563b30d5634effba5792419f8ed5d5ec08961a4",
+    "book": "Philippians",
+    "tokens": 1626,
+    "chapters": 4,
+    "verses": 104
+  },
+  {
+    "path": "72-Col-morphgnt.txt",
+    "bytes": 102848,
+    "sha256": "21e18b4310ce953cd786f8466824f24795cb46ef149dc501a330d55a05f7346a",
+    "book": "Colossians",
+    "tokens": 1580,
+    "chapters": 4,
+    "verses": 95
+  },
+  {
+    "path": "73-1Th-morphgnt.txt",
+    "bytes": 96313,
+    "sha256": "e322ec075748e81897dc0a2b87a821ee78e200f6ba833bbba07607e55a3c68d5",
+    "book": "1 Thessalonians",
+    "tokens": 1473,
+    "chapters": 5,
+    "verses": 89
+  },
+  {
+    "path": "74-2Th-morphgnt.txt",
+    "bytes": 53237,
+    "sha256": "309ba3338e0ccf2219bea7ee49f1e63bbefc1edcceedc5527c79395fd6b0bc19",
+    "book": "2 Thessalonians",
+    "tokens": 820,
+    "chapters": 3,
+    "verses": 47
+  },
+  {
+    "path": "75-1Ti-morphgnt.txt",
+    "bytes": 110719,
+    "sha256": "b4a6a446d163b8b651ba11119bbc211b4e14cb12871b48df175adb88d4f9db97",
+    "book": "1 Timothy",
+    "tokens": 1591,
+    "chapters": 6,
+    "verses": 113
+  },
+  {
+    "path": "76-2Ti-morphgnt.txt",
+    "bytes": 83507,
+    "sha256": "8af532322a0693ecb8d34b75c544c3b6a57e76e266be750d62d42bc07385376e",
+    "book": "2 Timothy",
+    "tokens": 1235,
+    "chapters": 4,
+    "verses": 83
+  },
+  {
+    "path": "77-Tit-morphgnt.txt",
+    "bytes": 46382,
+    "sha256": "16e9204306d616795f53f8627ff6ea05a80f572d7a21ed23ac7df99c6e00324d",
+    "book": "Titus",
+    "tokens": 659,
+    "chapters": 3,
+    "verses": 46
+  },
+  {
+    "path": "78-Phm-morphgnt.txt",
+    "bytes": 21103,
+    "sha256": "e302779406b5405e8ff82a0dc2ded5ab49951f0d6245fe86894100bd83c51e33",
+    "book": "Philemon",
+    "tokens": 334,
+    "chapters": 1,
+    "verses": 25
+  },
+  {
+    "path": "79-Heb-morphgnt.txt",
+    "bytes": 333352,
+    "sha256": "de7d5c7efe4cdb5e9023c8571c322c3b1a5a817de1d97c3275aef5e154b2756b",
+    "book": "Hebrews",
+    "tokens": 4935,
+    "chapters": 13,
+    "verses": 303
+  },
+  {
+    "path": "80-Jas-morphgnt.txt",
+    "bytes": 114622,
+    "sha256": "205d4cdbb4c89aabd51ebf599fcfa622001af6e64dcd4e5ad487298ee4b7a204",
+    "book": "James",
+    "tokens": 1739,
+    "chapters": 5,
+    "verses": 108
+  },
+  {
+    "path": "81-1Pe-morphgnt.txt",
+    "bytes": 114392,
+    "sha256": "7eeeecddae91a5d103576f629e4fa536fa2217381f4a83eaa904b63d81ffc0b8",
+    "book": "1 Peter",
+    "tokens": 1678,
+    "chapters": 5,
+    "verses": 105
+  },
+  {
+    "path": "82-2Pe-morphgnt.txt",
+    "bytes": 75995,
+    "sha256": "41c1bb93726bf66e46653bb369850f2e319869375f31746d120276dff73a310a",
+    "book": "2 Peter",
+    "tokens": 1098,
+    "chapters": 3,
+    "verses": 61
+  },
+  {
+    "path": "83-1Jn-morphgnt.txt",
+    "bytes": 130821,
+    "sha256": "99fb0d33100f9df25697e9b9ecaa04c599a277b5f2f65f8ed28e97902fed4df9",
+    "book": "1 John",
+    "tokens": 2137,
+    "chapters": 5,
+    "verses": 105
+  },
+  {
+    "path": "84-2Jn-morphgnt.txt",
+    "bytes": 15330,
+    "sha256": "bb90002d6b9bbbc43977a59c85ad04de873750b5e24187da064a319c2acd7fec",
+    "book": "2 John",
+    "tokens": 245,
+    "chapters": 1,
+    "verses": 13
+  },
+  {
+    "path": "85-3Jn-morphgnt.txt",
+    "bytes": 14477,
+    "sha256": "a75df82d9007bb673e7d27bcb86681e011befc24cbaef1c658965803d7ae490a",
+    "book": "3 John",
+    "tokens": 219,
+    "chapters": 1,
+    "verses": 15
+  },
+  {
+    "path": "86-Jud-morphgnt.txt",
+    "bytes": 31986,
+    "sha256": "93c64857b492812544f1c5903bb63b5ec63ee5f32f69dd4c02d9d9c84b84624d",
+    "book": "Jude",
+    "tokens": 459,
+    "chapters": 1,
+    "verses": 25
+  },
+  {
+    "path": "87-Re-morphgnt.txt",
+    "bytes": 616102,
+    "sha256": "5386b17ab6e3a8a68478cb0f4644009f6ad5322f379327629407ffd46a0e6dd3",
+    "book": "Revelation",
+    "tokens": 9833,
+    "chapters": 22,
+    "verses": 405
+  }
+]

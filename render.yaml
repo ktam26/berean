@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: berean-study
+    runtime: python
+    plan: free
+    autoDeploy: false
+    buildCommand: bash Research/cloud.sh
+    startCommand: python3 Research/server.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: BEREAN_HTTP
+        value: "1"
+      - key: BEREAN_HOME
+        value: /opt/render/project/src/var/berean
+      - key: PYTHON_VERSION
+        value: "3.12.11"
+      - key: BEREAN_KEYS
+        generateValue: true
