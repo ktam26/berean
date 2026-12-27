@@ -9,7 +9,9 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
             config=StdioServerParameters(command=sys.executable,args=[str(Path(__file__).with_name('server.py'))],env={**os.environ,'BEREAN_HOME':d})
             for first in (True,False):
                 async with stdio_client(config) as streams,ClientSession(*streams) as c:
-                    await c.initialize()
+                    init=await c.initialize()
+                    self.assertIn('Default to an interactive walkthrough',init.instructions)
+                    self.assertIn('plain-text request',init.instructions)
                     async def query(name,**args):
                         r=await c.call_tool(name,args)
                         self.assertFalse(r.isError,r.content[0].text[:300])
@@ -20,6 +22,9 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                             self.assertTrue(r.meta['rawSources'][row['citation']].startswith('https://'))
                         return r.structuredContent
                     catalog=(await c.list_tools()).tools
+                    descriptions={t.name:t.description for t in catalog}
+                    self.assertIn('show_evidence with notes by default',descriptions['study_passage'])
+                    self.assertIn('Default presentation for studies',descriptions['show_evidence'])
                     self.assertEqual({t.name for t in catalog if (t.meta or {}).get('openai/outputTemplate')},
                                      {'list_sources','configure_sources','show_evidence','open_study'})
                     uri=(await c.list_resources()).resources[0].uri
