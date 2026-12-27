@@ -37,9 +37,9 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v9.html"
+URI = "ui://berean/study-v10.html"
 mcp = FastMCP("Berean", instructions=(
-    "Default to an interactive walkthrough for Bible studies, passage reviews, word studies, exegesis and commentary, even when the reader does not say interactive. Call research_passage for every study and follow up on key words or uncovered verses. Then call show_evidence once with title, sections and a unique array of exact citations. The sections are the full answer. Give each section a short passage heading, kind, note and refs (1-based positions into citations). Attach EVERY material claim to the relevant record. For a conditional cite the particle and verb, for an imperative the imperative itself, for parallels read and cite both texts. A noun cannot document a verb. Distinguish parsing from suggested function, quotations from echoes, and interpretation from observation. Group multiple records under the same note. Use lexical and syntax records where relevant. Avoid padding and never attribute your inference to a source. Write natural, connected paragraphs, each paired with a record supporting its observation. Cite additional evidence briefly inline. Do not repeat the walkthrough or append a bibliography in chat. If a final message is needed, keep it to one short follow-up question. "
+    "Default to an interactive walkthrough for Bible studies, passage reviews, word studies, exegesis and commentary, even when the reader does not say interactive. Call research_passage for every study and follow up on key words or uncovered verses. Then call show_evidence once with title, sections and a unique array of exact citations. The sections are the full answer. Begin with an accessible observation in the first section and close with a synthesis in the last. Each section needs a short heading, kind, a takeaway sentence in everyday English, a distinct note explaining the evidence and refs (1-based positions into citations). Attach EVERY material claim to the relevant record. For a conditional cite the particle and verb, for an imperative the imperative itself, for parallels read and cite both texts. A noun cannot document a verb. Distinguish parsing from suggested function, quotations from echoes, and interpretation from observation. Group multiple records under the same note. For substantial language claims, read the relevant lexicon senses and syntax annotations, including focused research_passage calls where needed. Explain how a specific sense or clause bears on the claim and cite its record. Translate every original-language phrase. Explain the effect of the grammar in everyday language. Where a genuine interpretive question arises, give two defensible alternatives, each with its own reading, reason and refs, then weigh the evidence and acknowledge what remains uncertain. Consider the editorial questions in research_passage. Do not present prompts as published scholarly positions or force a controversy. Avoid padding and never attribute your inference to a source. Write natural, connected paragraphs, each paired with a record supporting its observation. Cite additional evidence briefly inline. Treat show_evidence as the final answer. Stop after it. No summary, table, web links or bibliography below it. If the host requires text, ask just one short question about the passage. Use Berean sources for the study. Do not search the web or add external links unless the reader specifically requests outside research. "
     "For a brief factual follow-up, an explicit plain-text request, or when verified evidence is unavailable, answer directly with short inline references and explain any gaps. Do not force an unsupported claim into a panel. For an explicitly expandable source list use show_evidence without notes. Never expose citation IDs. Only open_study when the reader asks for the full passage or word explorer. "
     "Read study_passage for the complete text. Follow next_offset to completion when discussing a range. For English glosses, transliteration and Strong’s, call emmaus_study(kind='interlinear') in its own numbering. Never transfer glosses by position between editions. If STEPBible lacks an interlinear, use syntax_study for separately credited Cherith glosses and say which text is shown. Use study_context for repetitions, grammar landmarks and candidate cross-references, then read both passages. Use compare_readings for edition differences and compare_passages for Greek verbal parallels. Consult syntax_study for attributed clause and participant analysis when available. Use concordance for distributions and grammatical filters. "
     "Cite evidence inline as short plain references, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. If asked to open a cited entry, call show_evidence with its exact ID. Omit machine IDs unless requested. "
@@ -58,7 +58,7 @@ async def components():
 
 @mcp._mcp_server.read_resource()
 async def read_component(uri):
-    if str(uri) not in (URI, "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
+    if str(uri) not in (URI, "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     return [ReadResourceContents(content=study_view(),mime_type=MIME)]
 
@@ -397,14 +397,15 @@ def open_study(book:str,chapter:int,start:int,end:int|None=None,numbering:str="h
 def research_passage(book:str,chapter:int,start:int,end:int|None=None,verse:int|None=None,word:int|None=None) -> dict[str,Any]:
     """Start every study here. Automatically consult permitted lexical, syntactic and related texts. Focus with verse and 1-based word. Inspect candidate parallels before making claims. Use study_passage for complete wording."""
     import study_research
+    api=sys.modules[__name__]
     with study_scope():
-        return study_research.gather(sys.modules[__name__],book,chapter,start,end,verse,word)
+        return study_research.gather(api,book,chapter,start,end,verse,word)
 
 
 @mcp.tool(meta=meta,annotations=read,structured_output=True)
 def show_evidence(citations:list[str], notes:list[str]|None=None, sections:list[Section]|None=None,
                   title:str="Berean study") -> dict[str,Any]:
-    """Default presentation for studies. Use title, sections and up to 96 unique exact citation IDs, in order. Each section.refs lists all relevant 1-based citation numbers. Separate observations from interpretation. Do not repeat the answer in chat. Omit sections for a folded bibliography. notes is for older clients only."""
+    """Default presentation for studies. Use title, sections and up to 96 unique exact citation IDs, in order. Each section.refs lists all relevant 1-based citation numbers. Include a plain English takeaway and supporting note. Give evidence for competing readings where appropriate. This is the final answer. Do not summarize it, add links or repeat it in chat. Omit sections for a folded bibliography. notes is for older clients only."""
     with study_scope():
         return verified_study(citations,notes,sections,title)
 
@@ -440,12 +441,19 @@ def verified_study(citations,notes,sections,title):
     if notes is not None:
         for row,note in zip(rows,notes):
             row['studyNote']=note.strip()
+    share_input=None
+    if groups:
+        import study_depth, study_discussion
+        api=sys.modules[__name__]
+        share_input=dict(title=title.strip(),citations=citations,sections=deepcopy(groups))
+        study_depth.enrich(api,rows,groups)
+        study_discussion.attach(api,rows,groups)
     used={row.get('source') for row in rows}
     return dict(compact=True,entries=rows,walkthrough=bool(groups or notes),
-                sections=groups,title=title.strip(),canShare=bool(store and groups),
+                sections=groups,shareInput=share_input,title=title.strip(),canShare=bool(store and groups),
                 sources=[{k:s[k] for k in ('id','title','edition','license','attribution','url','revision') if k in s}
                          for s in _snapshot.get()['sources'] if s['id'] in used],
-                message="Already displayed. Do not repeat the notes or append a source list. Unavailable entries cannot support a claim.")
+                message="The interactive answer is complete. Stop here. No summary, external links, table or bibliography. If text is required, ask ONE short follow-up question only.")
 
 
 @mcp.tool(meta={"ui":{"visibility":["app"]},"openai/widgetAccessible":True},
@@ -478,6 +486,9 @@ def evidence_result(data):
         # Large evidence records belong in the component, not a second model response.
         metadata['fullStudy']=payload
         payload=dict(message=payload['message'],displayed=True,verifiedRecords=len(payload['entries']),
+                     sourceCounts={s['id']:sum(e.get('source')==s['id'] for e in payload['entries'])
+                                   for s in payload['sources']},
+                     readingComparisons=sum(bool(g.get('alternatives')) for g in payload['sections']),
                      sectionCount=len(payload['sections']))
     if REMOTE and 'profile' in payload:
         metadata['profileSlot']=hashlib.sha256(('settings-v1:'+gateway.owner()).encode()).hexdigest()[:24]

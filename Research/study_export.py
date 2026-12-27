@@ -178,10 +178,23 @@ def render_study(data, hosted=False):
     used = {}
     for index, section in enumerate(data['sections'], 1):
         kind = _text(section.get('kind')).replace('_', ' ')
+        lead=f'<p dir="auto"><strong>{_text(section["takeaway"])}</strong></p>' if section.get('takeaway') else ''
         parts.append(f'<section><div class="kind">{index:02} &nbsp; {kind}</div>'
-                     f'<h2 dir="auto">{_text(section.get("title"))}</h2>'
+                     f'<h2 dir="auto">{_text(section.get("title"))}</h2>{lead}'
                      f'<p class="note" dir="auto">{_text(section.get("note"))}</p>')
-        for position, ref in enumerate(section['refs'], 1):
+        refs=list(section['refs'])
+        if section.get('alternatives'):
+            parts.append(f'<h3>{_text(section.get("question") or "Other readings")}</h3>')
+            for alt in section['alternatives']:
+                refs.extend(alt['refs'])
+                markers=' '.join(f'[{int(n)}]' for n in alt['refs'])
+                parts.append(f'<p><strong>{_text(alt["reading"])}</strong> '
+                             f'{_text(alt["reason"])} <small>{markers}</small></p>')
+            if section.get('weigh'):
+                parts.append(f'<p>{_text(section["weigh"])}</p>')
+        if section.get('coverage'):
+            parts.append(f'<p class="credit">{_text(section["coverage"])}</p>')
+        for position, ref in enumerate(dict.fromkeys(refs), 1):
             row = entries[ref]
             source = sources.get(row['source'], {})
             if source:

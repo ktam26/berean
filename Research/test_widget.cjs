@@ -295,6 +295,50 @@ async function run(theme){
   groups[1].querySelector('.checking button').click();await pause();
   assert.match(groups[1].querySelector('.checking small').textContent,/Matches/);
   console.log(theme,'legacy and grouped walkthroughs, shared citations and syntax OK');
+  const reading={title:'The speaker’s request',takeaway:'The speaker asks someone to act.',kind:'Grammar',
+    note:'The verb is an aorist imperative.',coverage:'One verse checked.',
+    question:'How direct is the request?',weigh:'The setting helps distinguish the two.',
+    alternatives:[
+      {reading:'A command',reason:'The form allows an order.',refs:[1,1,2]},
+      {reading:'A request',reason:'A <b>request</b> is possible.',refs:[2,3]}
+    ],refs:[1,2,1]};
+  const greekWord={...one,number:1,surface:'εἰπὲ',grammar:'verb, aorist, active, imperative, second person, singular',gloss:'say'};
+  render(result({...guided,sections:[reading],entries:[{...syntax,number:2},greekWord]}));
+  const section=$('#walkthrough>.study-section');
+  assert.equal(section.querySelector('h2 + .takeaway').textContent,reading.takeaway);
+  assert.equal(section.querySelector('.coverage').textContent,reading.coverage);
+  assert.equal(section.querySelector('.study-question').textContent,reading.question);
+  assert.equal(section.querySelector('.study-weigh').textContent,reading.weigh);
+  assert.ok(!section.querySelector('details[open],.entry'));
+  section.querySelector('.study-details>summary').click();
+  assert.equal(section.querySelector('.study-details[open] .study-note').textContent,reading.note);
+  const alternatives=section.querySelectorAll('.alternatives>.alternative');
+  assert.equal(alternatives.length,2);
+  assert.equal(alternatives[1].querySelector('.reason').textContent,reading.alternatives[1].reason);
+  assert.ok(!alternatives[1].querySelector('.reason b'));
+  assert.match(alternatives[1].querySelector('.source-note').textContent,/\[3\] Unavailable/);
+  assert.equal(section.querySelectorAll('.evidence-group>.reference').length,2);
+  assert.equal(alternatives[0].querySelectorAll('.reference').length,2);
+  alternatives[0].querySelector('summary').click();
+  assert.match(alternatives[0].querySelector('.reference>summary').textContent,/εἰπὲ.*eipe.*say/);
+  alternatives[0].querySelector('.reference>summary').click();await pause();
+  assert.equal(alternatives[0].querySelector('.record').textContent,one.citation);
+  assert.ok(!section.querySelector('.evidence-group .entry'));
+  const help=alternatives[0].querySelector('.entry .grammar-help');
+  assert.ok(!help.open);
+  help.querySelector('summary').click();await pause();
+  assert.deepEqual([...help.querySelectorAll('dt')].map(term=>term.textContent),
+    ['verb','aorist','active','imperative','second person','singular']);
+  assert.match(help.textContent,/does not say how long/);
+  render(result({...guided,sections:[{title:'Older study',note:'Note',refs:[1]}],
+    entries:[{...one,source:'oshb',language:'heb',number:1,surface:'אמר',grammar:'Hebrew · verb, qal, perfect (qatal)'}]}));
+  assert.ok(!$('.study-section .study-details,.study-section .alternatives,.study-section .coverage'));
+  $('.study-section .evidence-group>summary').click();
+  $('.study-section .reference>summary').click();await pause();
+  $('.study-section .grammar-help>summary').click();await pause();
+  assert.equal($('.study-section .grammar-help dt').textContent,'verb');
+  assert.doesNotMatch($('.study-section .grammar-help').textContent,/perfect/i);
+  console.log(theme,'takeaway, alternative readings, citation expansion and grammar help OK');
   const setup={sources:[{id:'emmaus',title:'Emmaus',translations:['BSB','KJV'],guides:true,commentators:['john-gill','lightfoot']}],
     tokens:[],setup:true,profile:{configured:false,preset:'Custom',enabled:['emmaus'],translation:'BSB'}};
   render({structuredContent:setup});

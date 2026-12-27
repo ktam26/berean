@@ -263,23 +263,36 @@ header{justify-content:flex-start}
 .study-kind{display:block;color:var(--g);font-weight:650;font-size:11px;text-transform:uppercase;letter-spacing:1.2px}
 .study-section h2{font:600 clamp(21px,3.2vw,24px)/1.25 var(--serif);letter-spacing:-.25px;text-transform:none;color:var(--ink);margin:4px 0 7px}
 .study-note{max-width:72ch;padding-bottom:8px}
+#walkthrough .study-section>.takeaway{max-width:64ch;font:18px/1.55 system-ui,sans-serif;margin:5px 0 10px}
+#walkthrough .study-section>.coverage{font-size:14px;color:var(--mut);margin:6px 0 10px;max-width:72ch}
+.study-details>summary,.alternative>summary,.grammar-help>summary{display:flex;justify-content:space-between;gap:10px;min-height:44px;padding:6px 4px;font-weight:600}
+.study-details[open]>summary,.alternative[open]>summary,.grammar-help[open]>summary{background:transparent}
+.alternatives{margin:8px 0 12px;padding-inline-start:14px;border-inline-start:2px solid var(--rule)}
+.alternatives h3{margin:0;font:600 16px/1.5 system-ui,sans-serif}
+.alternative>summary{font-size:15px;padding-inline:0}
+.alternatives .reason,.alternatives .study-weigh{font-size:15px;line-height:1.6;margin:2px 0 8px;max-width:72ch;white-space:pre-line}
+.alternatives .study-weigh{margin:8px 0}
+.grammar-help{font:14px/1.55 system-ui,sans-serif}
+.grammar-help dl{margin:0 0 12px}
+.grammar-help dt{font-weight:600;text-transform:capitalize}
+.grammar-help dd{margin:0 0 6px}
 .evidence-group>summary{display:flex;align-items:center;min-height:44px;padding:6px 4px;gap:10px;font-weight:600}
 .evidence-group>summary small{margin-left:auto;font-weight:400;flex:none}
 .evidence-group[open]>summary{border-radius:6px;background:var(--wash);padding-inline:10px}
 .evidence-group[open]{padding-bottom:8px}
-#walkthrough .evidence-group>.reference>summary{font-size:14px;color:var(--ink);padding-inline:10px}
-#walkthrough .evidence-group>.reference>summary:after{margin-left:auto;color:var(--g)}
-.evidence-group>.reference>summary bdi{font:19px/1.5 var(--serif);color:var(--g)}
-.evidence-group>.reference>summary small{display:block;font-weight:400}
-.evidence-group .entry .body{margin-block:10px}
-.evidence-group .entry .checking{margin:8px 0 4px}
-.evidence-group .entry .info{font-size:14px;line-height:1.6}
-.evidence-group .entry .info small{padding-top:1px}
-.evidence-group .entry .syntax-line{display:block;padding:6px 0;font:14px/1.65 system-ui,sans-serif;white-space:normal;unicode-bidi:isolate}
+#walkthrough :is(.evidence-group,.alternative)>.reference>summary{font-size:14px;color:var(--ink);padding-inline:10px}
+#walkthrough :is(.evidence-group,.alternative)>.reference>summary:after{margin-left:auto;color:var(--g)}
+.study-section .reference>summary bdi{font:19px/1.5 var(--serif);color:var(--g)}
+.study-section .reference>summary small{display:block;font-weight:400}
+.study-section .entry .body{margin-block:10px}
+.study-section .entry .checking{margin:8px 0 4px}
+.study-section .entry .info{font-size:14px;line-height:1.6}
+.study-section .entry .info small{padding-top:1px}
+.study-section .entry .syntax-line{display:block;padding:6px 0;font:14px/1.65 system-ui,sans-serif;white-space:normal;unicode-bidi:isolate}
 .syntax-line+.syntax-line{border-top:1px solid var(--rule)}
 @media(max-width:420px){
- .evidence-group .entry .info{display:block}
- .evidence-group .entry .info small{display:block}
+ .study-section .entry .info{display:block}
+ .study-section .entry .info small{display:block}
 }
 #studyActions:not(:empty){margin:16px 0 4px;padding:12px 0;border-top:1px solid var(--rule);display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 #studyActions small,#studyActions input{flex:1 1 100%;min-width:0}
@@ -575,6 +588,68 @@ function addInfo(parent,label,value) {
   p.append(el('small',label),el('bdi',value));
   parent.append(p);
 }
+// Define labels supplied by the source. Leave ambiguous parses and confidence notes intact.
+const grammarTerms={
+  noun:'Names a person, place, thing or idea.',
+  pronoun:'Stands for a person or thing, as “she” or “it” does.',
+  adjective:'Describes a noun, as “good” does in “good news.”',
+  verb:'Expresses an action or a state, like “go” or “be.”',
+  adverb:'Adds detail, such as how or when something happens.',
+  conjunction:'Connects words or ideas, like “and” or “but.”',
+  preposition:'Shows a relationship, like “in” or “with.”',
+  article:'A word that can help identify a noun, like English “the.”',
+  particle:'A small word that can mark a connection, a question or emphasis.',
+  imperative:'Often gives a command or makes a request.',
+  participle:'A verb form that can describe someone or something, as “sleeping” does in “the sleeping child.”',
+  infinitive:'A verb form often expressed in English with “to,” as in “to see.”',
+  active:'The subject typically does the action.',
+  passive:'The subject typically receives the action.',
+  'first person':'The speaker or a group including the speaker (“I” or “we”).',
+  'second person':'The person or people addressed (“you”).',
+  'third person':'Someone or something spoken about (“he,” “she,” “it” or “they”).',
+  singular:'The form used for one.',
+  plural:'The form generally used for more than one.',
+  gender:'A grammatical category, such as masculine or feminine, that helps show which words go together.'
+};
+const greekTerms={
+  aorist:'Views an event as a whole. The form alone does not say how long it lasted or how often it happened.',
+  present:'Often shows an action in progress or a regular practice. Context helps tell when it happens.',
+  imperfect:'Often describes something in progress or repeated in the past.',
+  perfect:'Often draws attention to a state resulting from an earlier event.',
+  pluperfect:'Often describes a past state resulting from an earlier event.',
+  future:'Typically looks ahead to what will happen.',
+  middle:'Often presents the subject as involved in or affected by the action. The sense depends on the verb.',
+  indicative:'Common in statements, questions and conditions. The form alone does not prove a claim is true.',
+  subjunctive:'Often used for a possibility, a purpose or a proposal.',
+  optative:'Can express a wish or a possibility.',
+  nominative:'Often marks the subject, as “she” does in “she speaks.”',
+  genitive:'Often links two nouns, as in “the voice of the Lord.” The relationship depends on the sentence.',
+  dative:'Can mark a recipient, as in “give it to her,” or show how something is done.',
+  accusative:'Often marks the object of a verb, like “him” in “she saw him.”',
+  vocative:'Used to address someone directly.'
+};
+function grammarHelp(parent,row) {
+  if (typeof row.grammar!=='string' || !row.grammar) return;
+  const isGreek=['morphgnt','lxx','swete'].includes(row.source)||row.language==='grc';
+  const labels=row.grammar.toLowerCase().replace(/\b[a-z]+=/g,'')
+    .replace(/\b(masculine|feminine|neuter)\b/g,'gender');
+  const terms=new Set(labels.match(/\b(?:first|second|third) person\b|[a-z]+/g));
+  const meanings=[];
+  for (const term of terms) {
+    const meaning=grammarTerms[term]||(isGreek && greekTerms[term]);
+    if (typeof meaning==='string') meanings.push([term,meaning]);
+  }
+  if (!meanings.length) return;
+  const help=el('details',null,'grammar-help');
+  help.append(el('summary','What do these grammar terms mean?'));
+  help.addEventListener('toggle',()=>{
+    if (!help.open || help.children.length>1) return;
+    const list=el('dl');
+    for (const [term,meaning] of meanings) list.append(el('dt',term),el('dd',meaning));
+    help.append(list);
+  });
+  parent.append(help);
+}
 function syntaxDetails(items) {
   const panel=el('details',null,'reference');
   panel.append(el('summary','Word annotations · '+items.length));
@@ -626,6 +701,7 @@ function entryContent(rows) {
       if (row.source==='macula' && row.analysis?.length) part.append(syntaxDetails(row.analysis));
       for (const [label,key] of [['Grammar','grammar'],['Source tag','morph'],['Derivation','derivation'],
                                   ['Pronunciation','pronunciation'],['KJV usage','kjv_usage']]) addInfo(part,label,row[key]);
+      grammarHelp(part,row);
       if (row.citation) part.append(verifyButton(row));
       part.append(rawDetails(row));
       block.append(part);
@@ -643,6 +719,7 @@ function entryContent(rows) {
       addInfo(block,first.gloss_origin||'Gloss',first.gloss);
       addInfo(block,'Grammar',first.grammar);
       addInfo(block,'Source tag',first.morph);
+      grammarHelp(block,first);
       block.append(verifyButton(first));
     } else {
       block.append(el('small','Displayed words '+first.position+'–'+rows.at(-1).position+' · Select a word in Word study for its individual record.'));
@@ -771,6 +848,7 @@ function word(t) {
   addInfo(body,translit?'Transliteration':'Greek spelling aid',translit||romanize(t.surface));
   addInfo(body,'Grammar',grammar);
   if (t.morph!==grammar) addInfo(body,'Source tag',t.morph);
+  grammarHelp(body,t);
   addInfo(body,t.gloss_origin||'Gloss',t.gloss||'No gloss supplied for this word.');
   body.append(citation(t.locator||shortName(t.source)+' · '+reference(t)+' · word '+t.position,[t]));
   const output=el('div');
@@ -1091,12 +1169,52 @@ function evidenceType(row) {
   if (row.kind==='search' || row.kind==='passage') return 'Bible text';
   return researchKinds[row.kind] || 'Other sources';
 }
+function studySource(row) {
+  const prefix='['+row.number+'] ';
+  if (row.unavailable) return el('small',prefix+'Unavailable or excluded','source-note');
+  const source=citation(null,[row]), label=el('span',prefix);
+  if (row.surface) {
+    const reading=row.translit||row.transliteration||romanize(row.surface);
+    label.append(el('bdi',row.surface));
+    if (reading) label.append(' ('+reading+')');
+    if (row.gloss) label.append(' · '+row.gloss);
+    label.append(el('small',row.locator||
+      [shortName(row.source),reference(row),'word '+row.position].join(' · ')));
+  } else label.append(dictionaryLabel(row));
+  source.firstElementChild.append(label);
+  return source;
+}
 function studySection(section,byNumber) {
   const block=el('article',null,'study-section');
-  block.append(el('span',section.kind,'study-kind'),el('h2',section.title),el('p',section.note,'study-note'));
+  const getRow=number=>byNumber.get(number)||{number,unavailable:true};
+  if (section.kind) block.append(el('span',section.kind,'study-kind'));
+  block.append(el('h2',section.title));
+  if (section.takeaway) block.append(el('p',section.takeaway,'takeaway'));
+  if (section.note && section.note!==section.takeaway) {
+    const note=el('p',section.note,'study-note');
+    if (section.takeaway) {
+      const details=el('details',null,'study-details');
+      details.append(el('summary','How the passage supports this reading'),note);
+      block.append(details);
+    } else block.append(note);
+  }
+  if (section.question || section.alternatives?.length || section.weigh) {
+    const comparison=el('div',null,'alternatives');
+    if (section.question || section.alternatives?.length)
+      comparison.append(el('h3',section.question||'Compare readings','study-question'));
+    for (const option of section.alternatives||[]) {
+      const details=el('details',null,'alternative');
+      details.append(el('summary',option.reading),el('p',option.reason,'reason'));
+      for (const number of new Set(option.refs)) details.append(studySource(getRow(number)));
+      comparison.append(details);
+    }
+    if (section.weigh) comparison.append(el('p',section.weigh,'study-weigh'));
+    block.append(comparison);
+  }
+  if (section.coverage) block.append(el('p',section.coverage,'coverage'));
   const groups=new Map();
   for (const number of new Set(section.refs)) {
-    const row=byNumber.get(number)||{number,unavailable:true};
+    const row=getRow(number);
     const type=evidenceType(row);
     if (!groups.has(type)) groups.set(type,[]);
     groups.get(type).push(row);
@@ -1105,20 +1223,7 @@ function studySection(section,byNumber) {
     const group=el('details',null,'evidence-group'), heading=el('summary',type);
     heading.append(el('small',rows.length+(rows.length===1?' citation':' citations')));
     group.append(heading);
-    for (const row of rows) {
-      const prefix='['+row.number+'] ';
-      if (row.unavailable) {
-        group.append(el('small',prefix+'Unavailable or excluded','source-note'));
-        continue;
-      }
-      const source=citation(null,[row]), label=el('span',prefix);
-      if (row.surface) {
-        label.append(el('bdi',row.surface),el('small',row.locator||
-          [shortName(row.source),reference(row),'word '+row.position].join(' · ')));
-      } else label.append(dictionaryLabel(row));
-      source.firstElementChild.append(label);
-      group.append(source);
-    }
+    for (const row of rows) group.append(studySource(row));
     block.append(group);
   }
   return block;
@@ -1131,7 +1236,7 @@ function studyActions(box,data){
     hint.textContent='Preparing a copy with source records…';
     try {
       const {title,sections,entries}=data;
-      const result=await request('tools/call',{name:'share_study',arguments:{title,sections,citations:entries.map(r=>r.citation)}});
+      const result=await request('tools/call',{name:'share_study',arguments:data.shareInput||{title,sections,citations:entries.map(r=>r.citation)}});
       const res=unpack(result);
       const link=new URL(res.link);
       if(link.protocol!=='https:'||!/^\/read\/[A-Za-z0-9_-]{43}$/.test(link.pathname))throw Error();

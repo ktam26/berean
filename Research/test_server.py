@@ -62,8 +62,9 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                     args=dict(citations=ids,sections=groups,title='Philippians 2')
                     result=await c.call_tool('show_evidence',args)
                     self.assertFalse(result.isError,str(result.content)[:300])
-                    self.assertEqual(result.structuredContent['verifiedRecords'],len(ids))
-                    self.assertEqual(result.meta['fullStudy']['sections'],groups)
+                    self.assertGreaterEqual(result.structuredContent['verifiedRecords'],len(ids))
+                    self.assertIn('Stop here',result.structuredContent['message'])
+                    self.assertEqual(result.meta['fullStudy']['shareInput'],args)
                     self.assertNotIn('Observe the wording',str(result.content))
                     for refs in ([0],[len(ids)+1],[],[1]):
                         args['sections']=[dict(groups[0],refs=refs)]

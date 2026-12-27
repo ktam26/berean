@@ -8,10 +8,20 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import HTMLResponse, PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
+class Reading(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    reading: str = Field(min_length=1, max_length=280)
+    reason: str = Field(min_length=1, max_length=1200)
+    refs: list[int] = Field(min_length=1, max_length=96)
+
 class Section(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     title: str = Field(min_length=1, max_length=160)
     kind: Literal['Observation','Grammar','Context','Literary connection','Interpretation','Application']
+    takeaway: str | None = Field(default=None, min_length=1, max_length=500)
+    question: str | None = Field(default=None, min_length=1, max_length=300)
+    alternatives: list[Reading] | None = Field(default=None, min_length=2, max_length=3)
+    weigh: str | None = Field(default=None, min_length=1, max_length=900)
     note: str = Field(min_length=1, max_length=4000)
     refs: list[int] = Field(min_length=1, max_length=96, strict=True)
 
@@ -21,8 +31,16 @@ def sections_for(sections, count):
     output=[]
     used=set()
     for section in sections:
-        row=Section.model_validate(section).model_dump()
+        row=Section.model_validate(section).model_dump(exclude_none=True)
         row['refs']=list(dict.fromkeys(row['refs']))
+        if 'alternatives' in row:
+            if len({a['reading'].casefold() for a in row['alternatives']})!=len(row['alternatives']):
+                raise ValueError('Provide distinct readings.')
+            for alt in row['alternatives']:
+                alt['refs']=list(dict.fromkeys(alt['refs']))
+                used.update(alt['refs'])
+        elif 'question' in row or 'weigh' in row:
+            raise ValueError('Attach the readings to this discussion or omit question and weigh.')
         used.update(row['refs'])
         output.append(row)
     if used!=set(range(1,count+1)):

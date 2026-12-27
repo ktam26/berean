@@ -193,7 +193,7 @@ def gather(api, book, chapter, start, end=None, verse=None, word=None):
     active = api.active(p)
     limits = list(page['warnings'])
     out = dict(passage=dict(book=book, chapter=chapter, start=start, end=end),
-               verses=[], lexical=[], grammar_landmarks=[], syntax=[], cross_references=[], parallels=[],
+               verses=[], questions=[], lexical=[], grammar_landmarks=[], syntax=[], cross_references=[], parallels=[],
                commentary=[], limitations=limits, guidance=p['guidance'])
     available = {t['source'] for t in tokens if t['source'] in active}
     if not available:
@@ -213,6 +213,9 @@ def gather(api, book, chapter, start, end=None, verse=None, word=None):
                           focus_verse=verse, focus_word=word)
     out['verses'] = [_line(row) for row in groups.values()]
     out['grammar_landmarks'] = _grammar(words, verse)
+    import study_questions
+    scoped=[t for t in words if verse is None or t['requested_verse']==verse]
+    out['questions']=study_questions.questions(api,book,chapter,verse or start,verse or end,tokens=scoped)
     out['lexical'] = _lexical(api, words, active, verse, word)
     limits.append('Verse anchors identify one word. Grammar landmarks are selective. Counts cover this passage only. Evaluate dictionary senses in context.')
     if not any(row['entries'] for row in out['lexical']):

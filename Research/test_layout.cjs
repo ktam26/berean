@@ -18,16 +18,18 @@ records=[luke['tokens'][0],server.emmaus_study('cross_refs',book='Luke',chapter=
 v3=server.study_passage('Luke',4,3)['tokens']
 forms=[next(t for t in v3 if t['surface']==w) for w in ['Εἰ','εἶ','εἰπὲ']]
 v2=server.study_passage('Luke',4,2)['tokens']
-rows=forms+[server.syntax_study('Luke',4,3)['entries'][0],
-    server.lookup_lexicon('λέγω')['entries'][0],
-    next(t for t in v2 if t['surface']=='πειραζόμενος'),
+rows=forms+[next(t for t in v2 if t['surface']=='πειραζόμενος'),
     next(t for t in judges['tokens'] if t['source']=='oshb'),
     server.study_passage('Philippians',2,6)['tokens'][0],records[1]]
 study=server.show_evidence([r['citation'] for r in rows],title='Luke 4 · A test of sonship',sections=[
-    dict(title='Luke 4:3 · If you are the Son',kind='Grammar',note='The conditional uses Εἰ with the indicative εἶ. The command εἰπὲ follows.',refs=[1,2,3,4,5]),
-    dict(title='Luke 4:2 · Testing',kind='Observation',note='πειραζόμενος is a present passive participle.',refs=[6]),
-    dict(title='Compare the source records',kind='Context',note='Separate examples for checking multiple editions.',refs=[7,8,9])])
+    dict(title='Luke 4:3 · If you are the Son',kind='Grammar',note='The conditional uses Εἰ with the indicative εἶ. The command εἰπὲ follows.',takeaway='The challenge begins with a condition and ends with a command.',refs=[1,2,3]),
+    dict(title='Luke 4:2 · Testing',kind='Observation',note='πειραζόμενος is a present passive participle.',refs=[4]),
+    dict(title='Compare the source records',kind='Context',note='Separate examples for checking multiple editions.',refs=[5,6,7])])
 study['canShare']=True
+first=study['sections'][0]
+assert {study['entries'][i-1]['source'] for i in first['refs']} >= {'macula','abbott-smith','morphgnt'},first
+assert first.get('alternatives'),first
+assert 'takeaway' in first
 settings=server.list_sources()
 settings.pop('coverage',None)
 print(json.dumps(dict(study=pack(study),document=study_export.render_study(study,hosted=True),luke=pack(luke),judges=pack(judges),settings=pack(settings),
@@ -95,16 +97,34 @@ print(json.dumps(dict(study=pack(study),document=study_export.render_study(study
     await check('inline-expanded');
     await show('study',theme);
     assert.equal(await frame.locator('.study-section').count(),3);
-    assert.equal(await frame.locator('.study-section .reference').count(),9);
+    const first=frame.locator('.study-section').first();
+    assert.ok(await first.locator('.takeaway').isVisible());
+    assert.ok(await first.locator('.study-note').isHidden());
+    assert.ok(await first.locator('.alternative').count()>=2);
     assert.equal(await frame.locator('.study-section details[open]').count(),0);
     await check('walkthrough');
+    await first.locator('.study-details > summary').click();
+    assert.ok(await first.locator('.study-note').isVisible());
+    await first.locator('.alternative > summary').first().click();
+    await check('competing-readings');
+    for(const name of ['Syntax','Word studies']){
+      const group=first.locator('.evidence-group').filter({hasText:name}).first();
+      await group.locator(':scope > summary').click();
+      await group.locator('.reference > summary').first().click();
+      await group.locator('.entry').first().waitFor({state:'visible'});
+      await check(name);
+      await group.locator(':scope > summary').click();
+    }
     await frame.locator('.evidence-group > summary').first().click();
     await frame.locator('.evidence-group .reference > summary').first().click();
-    await frame.waitForSelector('.study-section .entry');
+    await frame.waitForSelector('.study-section .evidence-group[open] .entry');
+    const help=first.locator('.evidence-group[open] .entry .grammar-help').first();
+    await help.locator(':scope > summary').click();
+    await help.locator('dd').first().waitFor({state:'visible'});
     await check('walkthrough-open');
     await frame.click('#studyActions button');
     await frame.waitForSelector('#studyActions input');
-    assert.equal(await page.evaluate(()=>window.sent.citations.length),9);
+    assert.equal(await page.evaluate(()=>window.sent.citations.length),7);
     assert.equal(await page.evaluate(()=>window.sent.sections.length),3);
     await check('share');
     await show('settings',theme);
@@ -132,7 +152,8 @@ print(json.dumps(dict(study=pack(study),document=study_export.render_study(study
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.locator('.evidence label').first().click();
     await page.emulateMedia({media:'print'});
-    assert.equal(await page.locator('.record:visible').count(),9);
+    assert.equal(await page.locator('.record:visible').count(),await page.locator('.record').count());
+    assert.ok(await page.locator('.record:visible').count()>7);
     assert.ok((await page.pdf()).length>10000);
   }
   console.log('Hosted study, expanded evidence and print to PDF passed');
