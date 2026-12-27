@@ -14,5 +14,7 @@ services:
         value: /opt/render/project/src/var/berean
       - key: PYTHON_VERSION
         value: "3.12.11"
-      - key: BEREAN_KEYS
+      - key: BEREAN_REGISTRATION
+        generateValue: true
+      - key: BEREAN_ACCESS
         generateValue: true

@@ -4,7 +4,8 @@ No email, passwords, Bible searches or chat transcripts are stored here.
 import os, time, secrets, re, hashlib, sqlite3, json
 from contextlib import closing
 from pathlib import Path
-from functools import partial
+from cryptography.fernet import Fernet, InvalidToken
+from base64 import urlsafe_b64encode
 from starlette.responses import HTMLResponse, RedirectResponse, PlainTextResponse
 from mcp.server.auth.provider import (AccessToken, AuthorizationCode, RefreshToken,
     RegistrationError, AuthorizeError, TokenError, construct_redirect_uri)
@@ -41,6 +42,12 @@ class Provider:
             raise ValueError('HTTPS server URL and separate random access keys (32+ characters) required')
         self.base=base
         self.invites=invites
+        registration=os.environ.get("BEREAN_REGISTRATION")
+        self.registry=None
+        if registration:
+            if len(registration)<32:
+                raise ValueError("Use a random registration key of at least 32 characters")
+            self.registry=Fernet(urlsafe_b64encode(hashlib.sha256(registration.encode()).digest()))
         home.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.path=home/'oauth.sqlite'
         self.pending={}
@@ -75,9 +82,34 @@ class Provider:
     async def register_client(self,client_info):
         if not client_info.redirect_uris or not all(map(valid_redirect,client_info.redirect_uris)):
             raise RegistrationError('invalid_redirect_uri','Use the ChatGPT callback.')
+        # The SDK returns the updated client ID in its registration response.
+        # Seal only the validated OAuth metadata, never the user's access key.
+        if self.registry:
+            data=dict(host=self.base,nonce=client_info.client_id,
+                      callbacks=[str(u) for u in client_info.redirect_uris],
+                      method=client_info.token_endpoint_auth_method,
+                      secret=client_info.client_secret,expiry=client_info.client_secret_expires_at)
+            raw=json.dumps(data,separators=(',',':')).encode()
+            if len(raw)>1024:
+                raise RegistrationError("invalid_client_metadata","Registration too large")
+            client_info.client_id=self.registry.encrypt(raw).decode()
+            return
         self.save('client',client_info.client_id,client_info,now()+90*86400)
 
     async def get_client(self,client_id):
+        if self.registry:
+            if not client_id or len(client_id)>1800:
+                return None
+            try:
+                data=json.loads(self.registry.decrypt(client_id.encode()))
+            except InvalidToken:
+                return None
+            if data['host']!=self.base or not all(map(valid_redirect,data['callbacks'])):
+                return None
+            return OAuthClientInformationFull(client_id=client_id,client_secret=data['secret'],
+                client_secret_expires_at=data['expiry'],redirect_uris=data['callbacks'],
+                token_endpoint_auth_method=data['method'],scope='study',
+                grant_types=['authorization_code','refresh_token'],response_types=['code'])
         return self.get('client',client_id,OAuthClientInformationFull)
 
     async def authorize(self,client,params):
@@ -162,7 +194,7 @@ class Provider:
             self.get('access',token.token,Access,True)
 
 def options():
-    keys=[k.strip() for k in os.getenv('BEREAN_KEYS','').split(',') if k.strip()]
+    keys=[k.strip() for k in os.getenv('BEREAN_ACCESS',os.getenv('BEREAN_KEYS','')).split(',') if k.strip()]
     provider=Provider(HOME,BASE,{k:hashlib.sha256(k.encode()).hexdigest() for k in keys})
     reg=ClientRegistrationOptions(enabled=True,valid_scopes=SCOPES,default_scopes=SCOPES)
     auth=AuthSettings(issuer_url=BASE,resource_server_url=BASE+'/mcp',client_registration_options=reg,required_scopes=SCOPES)

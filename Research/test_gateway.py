@@ -23,7 +23,7 @@ RESOURCE = BASE + '/mcp'
 
 @contextmanager
 def pilot(home, keys):
-    env = dict(BEREAN_HTTP='1', BEREAN_KEYS=','.join(keys), BEREAN_HOME=home,
+    env = dict(BEREAN_HTTP='1', BEREAN_REGISTRATION=secrets.token_urlsafe(32), BEREAN_ACCESS=','.join(keys), BEREAN_HOME=home,
                RENDER_EXTERNAL_URL=BASE, BEREAN_URL=BASE, PORT='10000')
     # FastMCP settings and routes are created once at import. Keep stdio tests independent.
     previous = {name: sys.modules.pop(name) for name in ('gateway', 'server') if name in sys.modules}
@@ -52,7 +52,13 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
             'token_endpoint_auth_method': 'none', 'scope': 'study',
             'grant_types': ['authorization_code', 'refresh_token'], 'response_types': ['code']})
         self.assertEqual(result.status_code, 201, result.text)
-        return result.json()['client_id']
+        cid=result.json()['client_id']
+        import gateway
+        with tempfile.TemporaryDirectory() as fresh:
+            provider=gateway.Provider(Path(fresh),BASE,{'x'*40:'u'})
+            self.assertEqual((await provider.get_client(cid)).client_id,cid)
+            self.assertIsNone(await provider.get_client('invalid'))
+        return cid
 
     async def sign_in(self, key):
         verifier, state = secrets.token_urlsafe(48), secrets.token_urlsafe(24)
