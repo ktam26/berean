@@ -29,12 +29,12 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study.html"
+URI = "ui://berean/study-v2.html"
 mcp = FastMCP("Berean", instructions=(
     "Use study_passage for text and search_lemma for exact token matches. "
-    "Show source ID, edition, reference, position and link for each claim. "
+    "Cite evidence inline with a compact linked edition, verse and word position. Keep long IDs in the panel unless requested. "
     "Distinguish published text and tags from your translation, exegesis or theology. "
-    "Never infer absence beyond installed coverage. Offer source setup before first study. Follow the returned profile guidance and scope. Use lookup_lexicon before attributing a sense."),**opts)
+    "Never infer absence beyond installed coverage. Start with the passage. Source preferences are optional under Sources at the bottom. Call list_sources only for explicit setup or coverage questions. Follow the returned profile guidance and scope. Use lookup_lexicon before attributing a sense."),**opts)
 meta = {"ui":{"resourceUri": URI}, "openai/outputTemplate": URI}
 read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 write = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
@@ -48,7 +48,7 @@ async def components():
 
 @mcp._mcp_server.read_resource()
 async def read_component(uri):
-    if str(uri) != URI:
+    if str(uri) not in (URI, "ui://berean/study.html"):
         raise ValueError("Unknown study component")
     return [ReadResourceContents(content=study_view(),mime_type=MIME)]
 

@@ -2,11 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="color-scheme" content="only light">
+<meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Berean · Word study</title>
 <style>
-:root{color-scheme:only light;--g:#8A5A2B;--ink:#2B241B;--mut:#6E6252;--paper:#F4EFE5;--panel:#F8F4EC;--card:#FCF9F3;--rule:#DCD1BF;--wash:#EFE2CB;--serif:ui-serif,"New York",Georgia,serif}
+:root{color-scheme:light;--g:#8A5A2B;--ink:#2B241B;--mut:#6E6252;--paper:#F4EFE5;--panel:#F8F4EC;--card:#FCF9F3;--rule:#DCD1BF;--wash:#EFE2CB;--serif:ui-serif,"New York",Georgia,serif}
+:root[data-theme="dark"]{color-scheme:dark;--paper:#171614;--panel:#211F1B;--card:#24221E;--ink:#F5F0E7;--mut:#C4BCAF;--g:#E4B980;--rule:#423D36;--wash:#383026}
+@media(prefers-color-scheme:dark){:root:not([data-theme]){color-scheme:dark;--paper:#171614;--panel:#211F1B;--card:#24221E;--ink:#F5F0E7;--mut:#C4BCAF;--g:#E4B980;--rule:#423D36;--wash:#383026}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif;overflow-wrap:anywhere}
 main{padding:12px clamp(12px,4vw,22px) 16px;max-width:900px;margin:auto}
@@ -34,7 +36,7 @@ form{padding-top:12px;align-items:end}
 #choices{flex-basis:100%}
 #choices>div{border-top:1px solid var(--rule);padding:9px 0}
 #choices label{color:var(--ink);font-size:14px}
-#choices small{display:block;margin-left:24px}
+#choices small{display:block;margin-top:5px}
 #status:empty,[hidden]{display:none}
 .text{font:22px/1.65 var(--serif);margin:9px 0 14px}
 .words{border-radius:9px;background:var(--card);margin:12px 0;max-height:340px;overflow:auto}
@@ -42,28 +44,47 @@ details+details{border-top:1px solid var(--rule)}
 summary{padding:10px;display:grid;align-items:center;gap:6px;grid-template-columns:31% 1fr 25% 12px;list-style:none}
 summary::-webkit-details-marker{display:none}
 summary:after{content:'+';font-size:16px}
-details[open] summary{background:var(--wash)}
-details[open] summary:after{content:'−'}
+details[open]>summary{background:var(--wash)}
+details[open]>summary:after{content:'−'}
 strong{display:block;color:var(--ink);font:20px var(--serif)}
 em{font:italic 14px var(--serif)}
 code{color:var(--mut);font:11px/1.5 ui-monospace,Menlo,monospace;text-align:right}
 .detail{padding:9px 12px;border-left:2px solid var(--g)}
 .detail p{margin:2px 0 5px}
 @media(max-width:480px){summary{grid-template-columns:1fr 1fr 12px}code{grid-area:2/1/3/3;text-align:left}#lookup label:first-child{flex-basis:100%}}
+#sources,.fold>summary{display:flex;justify-content:space-between;align-items:center;width:100%;font-weight:600;font-size:14px;min-height:44px;padding:8px 0;gap:10px}
+#sources{margin-top:10px;border:none;border-top:1px solid var(--rule);border-radius:0;background:transparent}
+#sources::after{content:'+';font-size:18px}
+#sources[aria-expanded=true]::after{content:'−'}
+.fold{border-top:1px solid var(--rule)}
+.fold[open]>summary{background:transparent}
+#sources small{margin-right:auto;font-weight:400}
+#choices label{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,auto);gap:10px}
+#choices select{width:100%;padding:7px}
+#settings{background:var(--panel);padding:12px;border-radius:8px}
+#lookup{border:0;padding-bottom:0}
+#lookup input,select{min-height:38px;font-size:16px}
+#controls{margin:12px 0 6px}
+h1{margin:0}
+h2{font-size:12px;letter-spacing:.6px}
+a{text-underline-offset:3px}
+.detail button{margin:6px 6px 4px 0;min-height:38px}
+.detail .locator{display:block;margin-top:8px}
+.detail .record{display:block;user-select:all;text-align:left}
+#credits article{padding:10px 0;border-bottom:1px solid var(--rule)}
+#credits small{display:block;margin-top:3px}
+#customize,#change{min-height:38px}
+#more{margin-top:10px}
+#reading section+section{margin-top:18px}
+@media(max-width:480px){.words summary{grid-template-columns:1fr 1fr 12px}.words summary code{display:none}#choices label{font-size:13px}#choices select{font-size:14px}#settings{padding:8px}#lookup label:first-child{flex-basis:100%}}
 </style>
 </head>
 <body>
 <main>
 <header>
 <div class="brand"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 5Q7 3 12 7Q17 3 22 5V20Q17 18 12 21Q7 18 2 20Z M12 7V21 M12 1V3 M5 9L9 10 M19 9L15 10"/></svg>Berean</div>
-<button id="sources" aria-controls="settings" aria-expanded="false" disabled>Sources</button>
+<button id="change" aria-controls="lookup" aria-expanded="false" hidden>Change passage</button>
 </header>
-<form id="settings" hidden>
-<label>Study focus <select id="preset"><option>Greek exegesis</option><option>Biblical theology</option><option>Custom</option></select></label>
-<div id="choices"></div>
-<button type="submit">Save sources</button>
-<button type="button" id="close">Close</button>
-</form>
 <form id="lookup" hidden>
 <label>Book<input id="book" required maxlength="60" pattern=".*\S.*"></label>
 <label>Chapter<input id="chapter" required type="number" min="1"></label>
@@ -77,11 +98,30 @@ code{color:var(--mut);font:11px/1.5 ui-monospace,Menlo,monospace;text-align:righ
 <select aria-label="Select verse" id="verse"></select>
 <label id="order"><input type="checkbox" id="gloss">Gloss first</label>
 </div>
-<button id="more" hidden>Load more words</button>
 <div id="reading"></div>
+<button id="more" hidden>Load more words</button>
+<footer id="footer" hidden>
+<button id="sources" aria-controls="references" aria-expanded="false">Sources <small id="count"></small></button>
+<div id="references" hidden>
+<div id="credits"></div>
+<button id="customize" aria-controls="settings" aria-expanded="false">Study preferences</button>
+<form id="settings" hidden>
+<label>Study focus <select id="preset"><option>Greek exegesis</option><option>Biblical theology</option><option>Custom</option></select></label>
+<div id="choices"></div>
+<button type="submit">Save sources</button>
+<button type="button" id="close">Close</button>
+</form>
+</div>
+</footer>
 </main>
 <script>
 'use strict';
+function theme(value) {
+  if (value==='dark' || value==='light') document.documentElement.dataset.theme=value;
+  else if (value==='system' || value==='auto') delete document.documentElement.dataset.theme;
+}
+theme(window.openai?.theme);
+window.addEventListener('openai:set_globals',event=>theme(event.detail?.globals?.theme));
 const $ = id => document.getElementById(id);
 function el(tag, text, className) {
   const n = document.createElement(tag);
@@ -118,6 +158,8 @@ window.addEventListener('message', event => {
       origin = event.origin;
       r.resolve(m.result);
     }
+  } else if (ready && m.method === 'ui/notifications/host-context-changed') {
+    theme(m.params?.theme ?? m.params?.hostContext?.theme);
   } else if (ready && m.method === 'ui/notifications/tool-result') {
     try { render(m.params); } catch (error) { statusText(error.message); }
   } else if (ready && m.method === 'ui/resource-teardown') {
@@ -133,6 +175,7 @@ async function connect() {
   if (window === parent) return statusText('Open this study inside ChatGPT to connect to Berean.');
   const host = await request('ui/initialize',{appInfo:{name:'Berean',version:'1.0.0'},appCapabilities:{},protocolVersion:'2026-01-26'});
   if (host?.protocolVersion !== '2026-01-26') throw new Error('This host needs a compatible MCP Apps version.');
+  theme(host.hostContext?.theme ?? window.openai?.theme);
   ready = true;
   statusText('Loading study…');
   send({method:'ui/notifications/initialized',params:{}});
@@ -176,7 +219,7 @@ function citation(title,url) {
 let sources = [], profile = {}, verses = [];
 function settings(open) {
   $('settings').hidden = !open;
-  $('sources').setAttribute('aria-expanded',String(open));
+  $('customize').setAttribute('aria-expanded',String(open));
   if (!open) return;
   $('preset').value = profile.preset || 'Custom';
   $('choices').replaceChildren();
@@ -199,7 +242,41 @@ $('preset').onchange = () => {
   if (preset === 'Custom') return;
   for (const item of checks()) if (item.value !== 'excluded') item.value = preset==='Greek exegesis' && ['oshb','bdb'].includes(item.dataset.id) ? 'request' : ['lxx','swete'].includes(item.dataset.id) ? 'secondary' : 'primary';
 };
-$('sources').onclick = () => settings($('settings').hidden);
+function expand(button,panel,open) {
+  $(panel).hidden=!open;
+  $(button).setAttribute('aria-expanded',String(open));
+}
+function references(open) {
+  expand('sources','references',open);
+  if (!open) settings(false);
+}
+$('sources').onclick=()=>references($('references').hidden);
+$('customize').onclick=()=>settings($('settings').hidden);
+$('change').onclick=()=>{
+  expand('change','lookup',$('lookup').hidden);
+  if (!$('lookup').hidden) $('book').focus();
+};
+const names={morphgnt:'MorphGNT · SBLGNT',oshb:'OSHB · Hebrew Bible',lxx:'Septuagint · Rahlfs',swete:'Swete · excerpt','abbott-smith':'Abbott-Smith',bdb:'BDB outline'};
+const used=new Map();
+function credit(id,url) {
+  if (used.has(id)) return;
+  const source=sources.find(s=>s.id===id);
+  if (!source) return;
+  const number=used.size+1;
+  used.set(id,number);
+  const row=el('article');
+  row.append(citation('['+number+'] '+source.title,url||source.url));
+  row.append(el('small',[source.edition,source.attribution,source.license].filter(Boolean).join(' · ')));
+  $('credits').append(row);
+  $('count').textContent=number+' cited';
+}
+function locator(entry,label) {
+  const container=el('div');
+  const link=citation(label,entry.url);
+  link.className='locator';
+  container.append(link,el('code',entry.citation,'record'));
+  return container;
+}
 $('close').onclick = () => settings(false);
 $('settings').onsubmit = event => {
   event.preventDefault();
@@ -240,7 +317,7 @@ function word(t,source) {
     p.append(el('b',name+' '),el('bdi',value));
     body.append(p);
   }
-  body.append(citation(t.citation || source.title || t.source,t.url || source.url));
+  body.append(locator(t,[names[t.source]||source.title,t.book+' '+t.chapter+':'+t.verse,'word '+t.position].join(' · ')));
   const output = el('div');
   output.setAttribute('aria-live','polite');
   function action(label,name,args) {
@@ -253,7 +330,11 @@ function word(t,source) {
         const d = r.structuredContent;
         if (!d || r.isError) throw Error('Cannot check this record.');
         output.textContent = d.message || '';
-        for (const e of d.entries || []) output.append(el('p',e.text),citation(e.citation,e.url));
+        for (const e of d.entries || []) {
+          if (!body.isConnected) return;
+          credit(e.source,e.url);
+          output.append(el('p',e.text),locator(e,[names[e.source]||e.edition,e.lemma,e.page?'p. '+e.page:''].filter(Boolean).join(' · ')));
+        }
       } catch (e) { output.textContent = e.message; }
     };
     body.append(b);
@@ -268,6 +349,9 @@ function word(t,source) {
 function read() {
   const verse = verses[Number($('verse').value)];
   $('reading').replaceChildren();
+  used.clear();
+  $('credits').replaceChildren();
+  $('count').textContent=sources.length+' available';
   $('controls').hidden = !verse;
   if (!verse) return;
   $('title').textContent = verse.label;
@@ -281,16 +365,25 @@ function read() {
     const source = sources.find(s => s.id === id) || {title:id};
     tokens.sort((a,b) => a.position - b.position);
     const heading = el('h2');
-    heading.append(citation([source.title,source.edition].filter(Boolean).join(' · '),source.url));
+    credit(id,tokens[0].url);
+    heading.append(citation((names[id]||source.title)+' ['+used.get(id)+']',tokens[0].url||source.url));
     const text = el('p',tokens.map(t => t.surface).join(' '),'text');
     text.dir = 'auto';
     const list = el('div',null,'words');
     for (const t of tokens) list.append(word(t,source));
-    $('reading').append(heading,text,list);
-    if (source.license) $('reading').append(el('small',source.license));
+    const group=el('section'), fold=el('details',null,'fold');
+    fold.append(el('summary','Word study · '+tokens.length+' words'),list);
+    group.append(heading,text,fold);
+    $('reading').append(group);
   }
 }
-$('verse').onchange = $('gloss').onchange = read;
+$('verse').onchange=read;
+$('gloss').onchange=()=>{
+  for (const row of document.querySelectorAll('.words summary')) {
+    const gloss=row.querySelector('small'), spelling=row.querySelector('span');
+    row.insertBefore($('gloss').checked?gloss:spelling,$('gloss').checked?spelling:gloss);
+  }
+};
 let nextPage;
 $('more').onclick = () => { if (nextPage) call('study_passage',nextPage); };
 function render(result, action, offset) {
@@ -298,9 +391,10 @@ function render(result, action, offset) {
   if (!d || result.isError) throw new Error(d?.message || result?.content?.find(item => item.type === 'text')?.text || 'No study data returned.');
   if (Array.isArray(d.sources)) sources = d.sources;
   if (d.profile) profile = d.profile;
-  $('lookup').hidden = false;
+  $('footer').hidden = !sources.length;
+  references(false);
   $('sources').disabled = !sources.length;
-  settings(Boolean(sources.length && !profile.configured && !action));
+
   const r = d.requested;
   nextPage = r && Number.isInteger(d.next_offset) && d.next_offset > (offset || 0)
     ? {book:r.book,chapter:r.chapter,start:r.start,end:r.end,sources:r.sources,offset:d.next_offset} : null;
@@ -316,7 +410,10 @@ function render(result, action, offset) {
   }
   verses = Array.from(grouped.values());
   $('verse').replaceChildren();
+  $('change').hidden=!verses.length;
+  expand('change','lookup',!verses.length);
   $('verse').hidden = verses.length < 2;
+  $('title').hidden = verses.length > 1;
   verses.forEach((v,i) => $('verse').append(new Option(v.label,i)));
   if (verses.length) {
     $('verse').value = selected;
@@ -327,7 +424,8 @@ function render(result, action, offset) {
     $('end').value = first.end ?? verses.at(-1).tokens[0].verse;
   }
   read();
-  statusText(nextPage ? 'Showing the first ' + d.next_offset + ' words. The last verse may be incomplete.' : d.message || (verses.length ? '' : action === 'study_passage' ? 'No words found for this passage.' : 'Enter a passage to begin.'));
+  const hint=d.message==='Choose a source profile or use all installed texts.' ? '' : d.message;
+  statusText(nextPage ? 'Showing the first ' + d.next_offset + ' words. The last verse may be incomplete.' : hint || (verses.length ? '' : action === 'study_passage' ? 'No words found for this passage.' : 'Enter a passage or open Sources to customize your study.'));
 }
 connect().catch(error => statusText(error.message));
 </script>
