@@ -1,11 +1,9 @@
-from contextlib import closing
 import os
 from pathlib import Path
-import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
-import server, corpus, syntax_data, install_emmaus
+import server, syntax_data, install_emmaus
 
 
 class Research(unittest.TestCase):
@@ -106,6 +104,9 @@ class Research(unittest.TestCase):
         r=server.compare_readings('Luke',4,4)
         self.assertTrue(r['changes_against_sblgnt']['GRK'])
         self.assertTrue(server.verify_citation(r['entries'][0]['citation'])['verified'])
+        self.assertIn('No SBLGNT',server.compare_readings('John',5,4)['message'])
+        self.assertEqual(server.study_context('oshb','Psalm',23,1)['passage']['book'],'Psalms')
+        self.assertEqual(server.study_context('oshb','Joel',4,1,5)['passage']['words'],74)
         ctx=server.study_context('morphgnt','Luke',4,4)
         self.assertTrue(any('Deuteronomy 8:3' in row['target'] for row in ctx['entries']))
         server.configure_sources('Custom',['morphgnt'])
@@ -114,6 +115,10 @@ class Research(unittest.TestCase):
 
     def test_syntax(self):
         if not (self.home/'syntax.db').is_file(): self.skipTest('Syntax data required')
+        for book in ('Ezekiel','Joel','Nahum'):
+            row=server.syntax_study(book,1,1)['entries'][0]
+            self.assertTrue(all(item['english'] for item in row['analysis']))
+            self.assertTrue(server.verify_citation(row['citation'])['verified'])
         for book,c,v in [('Judges',6,14),('Philemon',1,1)]:
             result=server.syntax_study(book,c,v)
             row=result['entries'][0]

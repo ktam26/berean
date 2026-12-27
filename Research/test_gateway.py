@@ -126,7 +126,24 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
             await self.rpc(token, 'notifications/initialized', {})
             catalog = await self.rpc(token, 'tools/list', {})
             self.assertIn('study_passage', {t['name'] for t in catalog['tools']})
+        if os.getenv('EMMAUS_DB_SOURCE'):
+            result=await self.call(first,'emmaus_study',kind='interlinear',book='Luke',chapter=4,start=4)
+            self.assertEqual(result['matches'],21)
+            record=result['tokens'][0]['citation']
+            self.assertTrue((await self.call(first,'verify_citation',citation=record))['verified'])
+            self.assertTrue((await self.call(first,'concordance',source='morphgnt',lemma='ἁρπαγμός'))['matches'])
+            self.assertTrue((await self.call(first,'study_context',source='morphgnt',book='Philippians',chapter=2,start=6))['verbal_total'])
+            result=await self.call(first,'compare_readings',book='Philippians',chapter=2,verse=6)
+            self.assertTrue(result['entries'])
+            result=await self.call(first,'compare_passages',left={'source':'lxx','book':'Judges','chapter':6,'start':14},right={'source':'swete','book':'Judges','chapter':6,'start':14})
+            self.assertTrue(result['shared_count'])
+            if os.getenv('BEREAN_TEST_SYNTAX'):
+                result=await self.call(first,'syntax_study',book='Judges',chapter=6,verse=14)
+                self.assertTrue(result['entries'][0]['analysis'])
         await self.call(first, 'configure_sources', preset='Greek exegesis', enabled=['morphgnt'])
+        if os.getenv('EMMAUS_DB_SOURCE'):
+            self.assertFalse((await self.call(first,'verify_citation',citation=record))['verified'])
+            self.assertTrue((await self.call(second,'verify_citation',citation=record))['verified'])
         self.assertFalse((await self.call(second, 'list_sources'))['profile']['configured'])
         await self.call(second, 'configure_sources', preset='Custom', enabled=['oshb'])
         a, b = await asyncio.gather(*(self.call(token, 'list_sources') for token in (first, second)))
@@ -151,6 +168,8 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
     async def test_hosted_profiles(self):
         self.keys = [secrets.token_urlsafe(36) for _ in range(2)]
         with tempfile.TemporaryDirectory() as home, pilot(home, self.keys) as app:
+            if os.getenv('BEREAN_TEST_SYNTAX'):
+                (Path(home)/'syntax.db').symlink_to(Path(os.environ['BEREAN_TEST_SYNTAX']).resolve())
             with self.assertLogs('mcp', level=logging.INFO) as logs, self.assertLogs('httpx', level=logging.INFO):
                 async with app.router.lifespan_context(app):
                     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),

@@ -1,5 +1,7 @@
 # Berean
 
+[Review candidate capabilities, reproducible tests and remaining device checks](Research/REVIEW.md)
+
 A noncommercial study companion for ChatGPT and macOS. This is an independent fork of [Helioryn’s Emmaus](https://github.com/helioryn/emmaus). The upstream application and license remain in place. See the [original guide](https://github.com/helioryn/emmaus/blob/d896711fb071372fb7e11ed584e83a4127e093f0/README.md). Berean additions live in Native and Research. Source editions retain their own terms.
 
 ## Start with a question

@@ -29,7 +29,9 @@ jobs:
         working-directory: Research
         run: |
           export EMMAUS_DB_SOURCE="$BEREAN_HOME/bible.db" BEREAN_TEST_DB="$BEREAN_HOME/library.db"
+          export BEREAN_TEST_SYNTAX="$BEREAN_HOME/syntax.db"
           python3 -m unittest discover
           python3 audit_release.py --complete
+          python3 review.py "$BEREAN_HOME" "$BEREAN_HOME/review.html"
           npm install --ignore-scripts --prefix "$RUNNER_TEMP/js" jsdom@27.2.0
-          BEREAN_TEST_SYNTAX="$BEREAN_HOME/syntax.db" NODE_PATH="$RUNNER_TEMP/js/node_modules" node test_widget.cjs
+          NODE_PATH="$RUNNER_TEMP/js/node_modules" node test_widget.cjs

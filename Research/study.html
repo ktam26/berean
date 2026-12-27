@@ -380,7 +380,7 @@ function syntaxDetails(items) {
     row.append(el('summary',[item.word,item.form,item.role].filter(Boolean).join(' · ')));
     const clauses=(item.clauses||[]).map(([n,rule,type])=>['#'+n,rule,type].filter(Boolean).join(' ')).join(' / ');
     addInfo(row,'Clauses',clauses);
-    for (const [key,label] of Object.entries({lemma:'Lemma',group:'Group',frame:'Frame',referent:'Referent',
+    for (const [key,label] of Object.entries({lemma:'Lemma',english:'Cherith gloss',transliteration:'Transliteration',group:'Group',frame:'Frame',referent:'Referent',
       subjref:'Subject',SenseNumber:'Sense',greek:'Greek',greekstrong:'Greek ID',lexdomain:'Lexical domain',
       coredomain:'Core domain',contextualdomain:'Context domain',node:'Node'})) addInfo(row,label,item[key]);
     panel.append(row);
@@ -628,9 +628,22 @@ function interlinear(verse,automatic) {
         tokens.push(...page);
         if (data.next_offset==null) {
           if (tokens.length) {
-            slot.replaceChildren(edition(tokens),notice);
+            const reading=edition(tokens);
+            slot.replaceChildren(reading,notice);
+            for (const fold of $('reading').querySelectorAll('section > .fold')) {
+              if (reading.contains(fold) || !fold.querySelector('.absent')) continue;
+              const guide=button('See English glosses in the Emmaus interlinear',()=>{
+                const study=reading.querySelector('.fold');
+                study.open=true;
+                study.querySelector('summary').focus();
+              });
+              fold.querySelector('summary').after(guide);
+            }
             if (tokens.some(t=>t.gloss)) $('order').hidden=false;
-          } else note.textContent=data.message||'No Emmaus interlinear for this verse.';
+          } else {
+            show.hidden=true;
+            note.textContent=profile.enabled?.includes('macula')?'Open MACULA syntax below for separately sourced word annotations.':data.message||'No Emmaus interlinear for this verse.';
+          }
           return;
         }
         offset=data.next_offset;
