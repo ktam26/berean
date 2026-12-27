@@ -99,7 +99,9 @@ class StudyResearch(unittest.TestCase):
     def test_luke_four(self):
         db = Path(os.environ['BEREAN_TEST_DB']).resolve()
         (self.home / 'library.db').symlink_to(db)
-        self.path.symlink_to(Path(self.release).resolve())
+        # Keep the v3 Bible and its companion reference index in the same directory.
+        os.environ['EMMAUS_DB_SOURCE']=self.release
+        self.assertTrue(Path(self.release).with_name('refs-v2.sqlite').is_file())
         syntax = db.parent / 'syntax.db'
         if syntax.is_file():
             (self.home / 'syntax.db').symlink_to(syntax)
@@ -110,3 +112,14 @@ class StudyResearch(unittest.TestCase):
         if syntax.is_file():
             self.assertEqual(result['syntax'][0]['locator'], 'Luke 4:4')
         self.check_ids(result)
+
+        focused=server.research_passage('Luke',4,3)
+        self.assertTrue({'Εἰ','εἶ','εἰπὲ'} <= {r['surface'] for r in focused['grammar_landmarks']})
+        self.check_ids(focused)
+        for book,chapter,start,end in [('Luke',4,1,13),('Philippians',2,5,11),('Judges',6,12,16),('Deuteronomy',8,2,5)]:
+            study=server.research_passage(book,chapter,start,end)
+            self.assertEqual(len(study['verses']),end-start+1)
+            self.assertTrue(study['lexical'])
+            self.assertTrue(study['syntax'])
+            self.check_ids(study)
+            print('Research verified',book,chapter,start,end,{k:len(study[k]) for k in ('grammar_landmarks','lexical','syntax','parallels','cross_references')})

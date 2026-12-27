@@ -123,8 +123,8 @@ def _related(api, book, chapter, sample, groups, tokens, source, out):
         try:
             page = api.emmaus_study('cross_refs', book=book, chapter=chapter, start=v,
                                      limit=8, requested=False)
-        except ValueError:
-            out['limitations'].append('No matching Emmaus numbering for the reference.')
+        except ValueError as exc:
+            out['limitations'].append('Cross-reference coverage unavailable: '+str(exc))
             break
         for rank, r in enumerate(page.get('entries', [])):
             match = re.fullmatch(r'(.+) (\d+):(\d+)(?: ff\.)?', r['target'])
@@ -168,7 +168,9 @@ def _related(api, book, chapter, sample, groups, tokens, source, out):
         if not matches:
             continue
         a = matches[0]
-        b = next(t for t in right_words if _lemma(t) == _lemma(a))
+        b = next((t for t in right_words if _lemma(t) == _lemma(a)),None)
+        if not b:
+            continue
         out['parallels'].append(dict(left=_line(left_words, a), right=_line(right_words, b),
                                      shared=list(dict.fromkeys(map(_lemma, matches)))[:8],
                                      warnings=page['warnings']))
