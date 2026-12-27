@@ -50,5 +50,12 @@ jobs:
           python3 -m unittest discover
           python3 audit_release.py --complete
           python3 review.py "$BEREAN_HOME" "$BEREAN_HOME/review.html"
-          npm install --ignore-scripts --prefix "$RUNNER_TEMP/js" jsdom@27.2.0
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/js" jsdom@27.2.0 playwright-core@1.56.1
           NODE_PATH="$RUNNER_TEMP/js/node_modules" node test_widget.cjs
+          NODE_PATH="$RUNNER_TEMP/js/node_modules" node test_layout.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: berean-layouts
+          path: ${{ runner.temp }}/berean-layouts
+          retention-days: 3

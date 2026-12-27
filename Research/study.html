@@ -37,7 +37,7 @@ form{padding-top:12px;align-items:end}
 #choices>div{border-top:1px solid var(--rule);padding:9px 0}
 #choices label{color:var(--ink);font-size:14px}
 #choices small{display:block;margin-top:5px}
-#status:empty,[hidden]{display:none}
+#status:empty,[hidden]{display:none!important}
 .text{font:22px/1.65 var(--serif);margin:9px 0 14px}
 .words{border-radius:9px;background:var(--card);margin:8px 0}
 details+details{border-top:1px solid var(--rule)}
@@ -140,16 +140,121 @@ a{text-underline-offset:3px}
 #extras select{max-width:100%;font-size:14px}
 #settings button[type=submit]{font-weight:bold}
 #setup,#change{font-size:13px;padding:6px 9px}
-body.compact{background:transparent}
+body.waiting main>:not(#status){display:none!important}
+body.waiting,body.compact{background:transparent}
+body.waiting main{padding:4px 12px}
+body.waiting #status{margin:0}
 body.compact main{padding:0}
 body.compact main>:not(#evidence){display:none!important}
 #evidence{background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:0 14px}
-#evidence>summary{font-size:14px;cursor:pointer;line-height:1.5;padding:12px 0;font-weight:600}
+#evidence>summary{display:flex;align-items:center;gap:9px;min-height:48px;padding:9px 0;line-height:1.4;font-weight:600}
+#evidence>summary:after{margin-left:auto;flex:none}
+#evidence .mark{display:inline-flex;align-items:center;gap:7px;flex-shrink:0;color:var(--ink);font:600 18px var(--serif)}
+#evidence .mark svg{width:19px;height:19px}
+#evidence .preview{font-size:13px;font-weight:400;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#evidence .total{font-size:13px;flex:none}
+#evidence[open]>summary{background:transparent}
+#evidence article+article{border-top:1px solid var(--rule)}
+#evidence .reference>summary{padding:6px 0;font-size:14px}
+#evidence .entry{margin:0 0 6px}
+#evidence .entry article{padding:0}
+#evidence .reference>summary bdi{color:var(--ink)}
+#evidence .reference>summary{align-items:center}
+summary{touch-action:manipulation}
+summary:after,.reference>summary:after,.identifier>summary:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 4px 0 2px;flex:none}
+details[open]>summary:after,.reference[open]>summary:after,.identifier[open]>summary:after{content:"";transform:rotate(225deg);margin-top:4px}
+#settings summary,#notes summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:8px}
+#settings>strong{font-weight:bold;font-size:23px}
+#settings>small,#settings details small{font-size:14px;line-height:1.55}
+#settings>label{display:grid;gap:5px;flex-basis:190px}
+#settings>details{border-top:1px solid var(--rule)}
+#settings details[open]>summary{background:transparent;color:var(--g)}
+#settings #extras label,#settings #choices label{display:grid;grid-template-columns:minmax(0,1fr) minmax(124px,32%);gap:12px;font-size:14px;line-height:1.35}
+#settings #extras select,#settings #choices select{width:100%;font-size:16px;padding:7px}
+#settings>button{margin-top:4px}
+#settings>button[type=submit]{padding-inline:18px}
+#settings>small{margin-bottom:8px}
+#settings>details:first-of-type{margin-top:10px}
+#settings button,#setup,#change,#controls button,#lookup button,#settings select,#lookup input,#verse,#customize,.checking button,.tools input,.tools select,.tools button,.reference>summary,.identifier>summary,.detail button{min-height:44px}
+#controls button{min-width:44px}
+header{justify-content:flex-start}
+.brand{margin-right:auto}
+#setup,#change{border-color:transparent;background:transparent;padding-inline:8px}
+#setup:hover,#change:hover{background:var(--wash)}
+#setup[aria-expanded=true],#change[aria-expanded=true]{background:var(--wash)}
+#order{min-height:44px;gap:7px}
+#order input{height:18px;width:18px;margin:0}
+#verse{min-width:0;max-width:100%}
+#reading section+section{border-top:1px solid var(--rule);padding-top:14px}
+#reading section>.reference>summary{font-size:14px}
+#reading .text{font-size:clamp(22px,3.5vw,27px);line-height:1.65;margin-bottom:14px}
+#reading .text[dir=rtl],.entry .excerpt[dir=rtl]{font-size:clamp(25px,4.3vw,31px);line-height:1.85}
+.words>details>summary{padding:12px;min-height:54px;gap:12px}
+.words .parse,.words summary small{font-size:14px;line-height:1.45}
+.words em{display:block;line-height:1.45}
+.words strong[dir=rtl]{font-size:24px;line-height:1.6}
+.words .detail{font-size:14px;line-height:1.6}
+.entry .body{font:17px/1.65 var(--serif)}
+.entry .info{grid-template-columns:minmax(64px,22%) minmax(0,1fr)}
+.entry,.words,.detail,.entry article{min-width:0;max-width:100%}
+.entry .info>*,.detail .info>*,.words summary>*{min-width:0;overflow-wrap:anywhere}
+#evidence .checking,#evidence .raw{margin-block:6px}
+@media(min-width:660px){
+ main{padding:18px 25px 20px}
+ #settings{padding:20px;gap:12px}
+ #settings>label{flex:1 1 40%}
+ #lookup{display:grid;grid-template-columns:minmax(100px,2fr) repeat(3,minmax(54px,1fr)) auto auto}
+ #lookup #book{width:100%}
+ #lookup #numbering{min-height:44px;max-width:115px}
+ .words>details>summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.45fr) 14px}
+ .entry{padding:16px 20px}
+ .entry .body{max-width:68ch}
+ .words .detail{padding:12px 18px}
+}
+@media(max-width:520px){
+ main{padding:10px 14px 12px}
+ header{gap:4px;padding-bottom:7px}
+ .brand{font-size:20px;gap:5px}
+ .brand svg{width:20px}
+ #setup,#change{font-size:13px;padding-inline:5px}
+ #controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:7px;margin:9px 0 4px}
+ #title{grid-column:1/-1;font-size:24px}
+ #order{grid-column:1/-1;justify-self:start;min-height:40px}
+ #verse{width:100%;text-align:center;font-size:17px}
+ #lookup{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ #lookup label:first-child{grid-column:1/-1}
+ #lookup #numbering-choice{grid-column:1/3}
+ #lookup button{grid-column:1/-1}
+ #lookup #numbering-choice:not([hidden])+button{grid-column:3}
+ #lookup select{min-height:44px}
+ #settings{padding:12px;gap:8px}
+ #settings>label{flex-basis:100%}
+ #settings>button[type=submit]{flex:1}
+ #settings #extras label,#settings #choices label{gap:6px;grid-template-columns:minmax(0,1fr) 126px}
+ #choices small{font-size:12px}
+ .words>details>summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 14px;gap:4px 8px;padding:10px}
+ .words .parse{grid-area:2/1/3/3}
+ .words>details>summary:after{grid-area:1/3/3/4}
+ .words .parse code{display:inline;margin-left:6px}
+ .entry,.detail{padding:10px}
+ #evidence{padding-inline:12px}
+ #evidence .preview{display:none}
+ #evidence .total{margin-left:auto}
+ #evidence>summary:after{margin-left:4px}
+}
+@media(max-width:370px){
+ .brand{width:100%;margin-top:4px}
+ #setup{margin-left:auto}
+ #settings #extras label,#settings #choices label{grid-template-columns:1fr}
+ #settings>button[type=submit]{flex-basis:100%}
+ #close{width:100%}
+}
+
 #evidence article{padding:6px 0}
 #evidence>div{border-top:1px solid var(--rule);padding-bottom:6px}
 </style>
 </head>
-<body>
+<body class="waiting">
 <main>
 <details id="evidence" hidden><summary></summary><div></div></details>
 <header>
@@ -903,7 +1008,7 @@ function display(study) {
   verses=Array.from(grouped.values());
   $('verse').replaceChildren();
   $('change').hidden=!d.setup&&!verses.length && !d.entries?.length;
-  $('change').textContent=d.setup?'Study passage':'Change passage';
+  $('change').textContent=d.setup?'Study passage':'Passage';
   expand('change','lookup',$('change').hidden);
   for (const id of ['verse','previous','next']) $(id).hidden=verses.length<2;
   $('title').hidden=verses.length>1;
@@ -935,6 +1040,7 @@ function display(study) {
 }
 function render(result) {
   const data=unpack(result);
+  document.body.classList.remove('waiting');
   document.body.classList.toggle('compact',!!data.compact);
   const fold=$('evidence');
   fold.hidden=!data.compact;
@@ -944,7 +1050,12 @@ function render(result) {
     current={data};
     sources=data.sources||[];
     const rows=data.entries||[];
-    fold.firstElementChild.textContent='Berean · Sources ('+rows.length+')';
+    const mark=document.querySelector('.brand').cloneNode(true);
+    mark.className='mark';
+    const first=rows.find(row=>!row.unavailable);
+    const preview=first?(first.surface?reference(first):dictionaryLabel(first)):'';
+    const count=rows.length+' '+(rows.length===1?'citation':'citations');
+    fold.firstElementChild.replaceChildren(mark,el('span',preview,'preview'),el('span',count,'total'));
     for(const row of rows){
       const item=el('article'),prefix='['+row.number+'] ';
       if(row.unavailable)item.append(el('small',prefix+'Unavailable or excluded'));
