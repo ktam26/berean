@@ -8,6 +8,8 @@ Try “In Philippians 2:6, parse ἁρπαγμόν, show the Abbott-Smith entry 
 
 Select a word to inspect its evidence. A citation includes the edition ID, location and a fingerprint of the returned record. A successful check confirms the data on this installation. It cannot establish a theological conclusion. Missing entries, variant book names and incomplete editions matter. The model supplies interpretation. There is no bundled AI or commercial BibleWorks library.
 
+See the [book-by-book coverage and validation report](Research/COVERAGE.md).
+
 ## Mac
 
 Follow the [Mac guide](Native/README.md) for the offline reader and the experimental full Emmaus build. The reader runs on macOS 14 or newer. Ad hoc builds are unnotarized.
@@ -18,7 +20,7 @@ Use Python 3.11+ in a virtual environment. Install with `python3 -m pip install 
 
 ## Hosted pilot
 
-Deploy render.yaml as a free Render Blueprint. It builds a fresh read-only corpus and generates a private BEREAN_KEYS value. Check /healthz for installed packs. In ChatGPT developer mode create an app called Berean with the service HTTPS URL ending in /mcp and OAuth. Enter the key only on your own Render service’s consent screen. Never paste a key into chat. First ask Berean to list sources. Select a study focus, save settings and ask a passage question. Text clients can use list_sources and configure_sources directly. study_passage, search_lemma, search_forms, lookup_lexicon and verify_citation return structured evidence.
+Deploy render.yaml as a free Render Blueprint. It builds a fresh read-only corpus and generates a private BEREAN_KEYS value. Check /healthz for installed packs. In ChatGPT open Plugins, then Add and Add custom MCP server. Name it Berean and enter the service HTTPS URL ending in /mcp. Choose OAuth, dynamic client registration and the study scope. Enter the key only on your own Render service’s consent screen. Never paste a key into chat. First ask Berean to list sources. Select a study focus, save settings and ask a passage question. Text clients can use list_sources and configure_sources directly. study_passage, search_lemma, search_forms, lookup_lexicon and verify_citation return structured evidence.
 
 One key represents one reader. For additional readers configure separate random ASCII keys of at least 32 characters each, comma separated in the private environment variable. Do not share keys between readers. The pilot accepts ChatGPT callbacks only and runs a single process. Free hosting may sleep. Local sessions and choices can disappear after restarts or deploys. Reconnect and review settings if prompted. The service saves OAuth records and source preferences on the instance. It does not store study conversations. Hosting and client logs are outside the study database. Keep this pilot invite-only.
 
