@@ -12,10 +12,11 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    env:
-      BEREAN_HOME: ${{ runner.temp }}/edition
-      BEREAN_TEST_CACHE: ${{ runner.temp }}/raw
     steps:
+      - name: Set up isolated data directories
+        run: |
+          echo "BEREAN_HOME=$RUNNER_TEMP/edition" >> "$GITHUB_ENV"
+          echo "BEREAN_TEST_CACHE=$RUNNER_TEMP/raw" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -31,4 +32,4 @@ jobs:
           python3 -m unittest discover
           python3 audit_release.py --complete
           npm install --ignore-scripts --prefix "$RUNNER_TEMP/js" jsdom@27.2.0
-          NODE_PATH="$RUNNER_TEMP/js/node_modules" node test_widget.cjs
+          BEREAN_TEST_SYNTAX="$BEREAN_HOME/syntax.db" NODE_PATH="$RUNNER_TEMP/js/node_modules" node test_widget.cjs
