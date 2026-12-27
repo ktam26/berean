@@ -31,11 +31,11 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v7.html"
+URI = "ui://berean/study-v8.html"
 mcp = FastMCP("Berean", instructions=(
-    "For study questions, answer in natural prose with short inline citations beside each claim. Use background research tools without opening the desk or settings. When useful, after the explanation call show_evidence once with up to six distinct citation IDs in order of mention. Use its numbered references alongside the matching claims. Never expose the IDs. Only open_study when the reader asks for the interactive passage or word explorer. "
+    "For study questions, answer in natural prose with short inline citations beside each claim. Use background research tools without opening the desk or settings. Ordinary study, exegesis, commentary and requests for citations or sources use inline text alone. No app panel, duplicate sources section, bibliography or list of available editions unless explicitly requested. Group repeated citations at the end of the relevant sentence or paragraph. Only for an explicitly interactive walkthrough, call show_evidence once with notes interleaved with exact records. The widget IS that answer. Do not repeat its notes or sources in the final message. For an explicitly expandable source list use show_evidence without notes. Never expose the IDs. Only open_study when the reader asks for the interactive passage or word explorer. "
     "Start with study_passage. Follow next_offset to completion when discussing a range. For English glosses, transliteration and Strong’s, call emmaus_study(kind='interlinear') in its own numbering. Never transfer glosses by position between editions. If STEPBible lacks an interlinear, use syntax_study for separately credited Cherith glosses and say which text is shown. Use study_context for repetitions, grammar landmarks and candidate cross-references, then read both passages. Use compare_readings for edition differences and compare_passages for Greek verbal parallels. Consult syntax_study for attributed clause and participant analysis when available. Use concordance for distributions and grammatical filters. "
-    "Cite evidence inline as short plain references matching the Berean panel, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. Readers can open the entry in Berean and choose View raw data for the original file. Omit machine IDs unless requested. "
+    "Cite evidence inline as short plain references, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. If asked to open a cited entry, call show_evidence with its exact ID. Omit machine IDs unless requested. "
     "Separate observations from proposed syntax, historical context, literary structure and theological synthesis. Show what a cited lexicon or commentary actually says. Do not call a parallel a quotation on overlap alone. Name the edition, check warnings and verse numbering, cite alternatives, distinguish database verification from interpretation. "
     "Never infer absence beyond installed coverage. Start with the passage. For onboarding, setup or changing preferences, call list_sources and let the user select settings. Never save without their explicit choice. For study, use their profile. Primary sources are preferred, secondary only when relevant, request only when explicitly requested, excluded never. Pass requested=false for automatic Emmaus lookups. Use the chosen translation when no other version is specified. Keep commentary and guide observations separate from Scripture. Follow the returned profile guidance and scope. Use lookup_lexicon before attributing a sense."),**opts)
 meta = {"ui":{"resourceUri": URI}, "openai/outputTemplate": URI}
@@ -51,7 +51,7 @@ async def components():
 
 @mcp._mcp_server.read_resource()
 async def read_component(uri):
-    if str(uri) not in (URI, "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
+    if str(uri) not in (URI, "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     return [ReadResourceContents(content=study_view(),mime_type=MIME)]
 
@@ -111,7 +111,7 @@ def state(db):
 
 @mcp.tool(meta=meta,annotations=read,structured_output=True)
 def list_sources() -> dict[str, Any]:
-    """Open setup or inspect installed editions, current settings and verse coverage."""
+    """Open only for explicit setup, preference changes or installed catalog requests. Never use for citing a study."""
     with library() as db:
         result=state(db)
         result['setup']=True
@@ -175,7 +175,7 @@ def select(db,result,where,args,limit=1500,offset=0,explicit=None):
 
 @mcp.tool(annotations=read,structured_output=True)
 def study_passage(book:str,chapter:int,start:int,end:int|None=None,offset:int=0,sources:list[str]|None=None,numbering:str="hebrew") -> dict[str, Any]:
-    """Research a passage in the background. Cite edition, reference and word number in plain text, without URLs. Return source-separated original language tokens. English book name and up to 25 verses. Use offset for pagination."""
+    """Research a passage in the background. Default to a prose answer with short inline edition and verse citations. Include word position for individual words. No panel, links or trailing source list. Return source-separated original language tokens. English book name and up to 25 verses. Use offset for pagination."""
     end=start if end is None else end
     if len(book)>60 or (sources is not None and len(sources)>20) or not (1<=chapter<=151 and 1<=start<=end<=176 and end-start<25 and offset>=0):
         raise ValueError('Invalid chapter, verse range or offset')
@@ -375,10 +375,13 @@ def open_study(book:str,chapter:int,start:int,end:int|None=None,numbering:str="h
 
 
 @mcp.tool(meta=meta,annotations=read,structured_output=True)
-def show_evidence(citations:list[str]) -> dict[str,Any]:
-    """Show one collapsed list of cited entries after a study. Supply 1–6 exact citation IDs from background results in reference order. Never invent IDs."""
+def show_evidence(citations:list[str], notes:list[str]|None=None) -> dict[str,Any]:
+    """Only for explicitly interactive studies or opening entries. For an interactive answer provide 1–6 exact citation IDs and one short plain-text explanation per ID in notes, same order. Each explanation appears above its expandable record. Omit notes for a collapsed source list. Do not duplicate the widget in prose. Ordinary inline citations need no tool here."""
     if not 1<=len(citations)<=6 or any(not c or len(c)>1200 for c in citations):
         raise ValueError('Provide one to six returned citation IDs.')
+    if notes is not None and (len(notes)!=len(citations) or any(
+            not note.strip() or len(note)>750 for note in notes)):
+        raise ValueError('Supply one explanation of 1–750 characters per citation.')
     rows=[]
     for number,key in enumerate(citations,1):
         try:
@@ -391,8 +394,15 @@ def show_evidence(citations:list[str]) -> dict[str,Any]:
             rows.append(dict(number=number,unavailable=True))
         else:
             rows.append(dict(row,number=number))
-    return dict(compact=True,entries=rows,sources=result.get('sources',[]),
-                message="Use only matched records. Unavailable entries cannot support a claim.")
+    if notes is not None:
+        if any(row.get('unavailable') for row in rows):
+            raise ValueError('An entry could not be verified. Recheck citations before showing notes.')
+        for row,note in zip(rows,notes):
+            row['studyNote']=note.strip()
+    used={row.get('source') for row in rows}
+    return dict(compact=True,entries=rows,walkthrough=notes is not None,
+                sources=[s for s in result.get('sources',[]) if s['id'] in used],
+                message="Already displayed. Do not repeat the notes or append a source list. Unavailable entries cannot support a claim.")
 
 
 def evidence_result(data):

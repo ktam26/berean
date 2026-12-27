@@ -18,6 +18,7 @@ records=[luke['tokens'][0],server.emmaus_study('cross_refs',book='Luke',chapter=
 settings=server.list_sources()
 settings.pop('coverage',None)
 print(json.dumps(dict(luke=pack(luke),judges=pack(judges),settings=pack(settings),
+    guided=pack(server.show_evidence([r['citation'] for r in records],['The Greek text opens here.', 'Compare this parallel.'])),
     sources=pack(server.show_evidence([r['citation'] for r in records])))))
 `],{encoding:'utf8',maxBuffer:5000000}));
 (async()=>{
@@ -46,7 +47,7 @@ print(json.dumps(dict(luke=pack(luke),judges=pack(judges),settings=pack(settings
     deliver({method:'ui/notifications/tool-result',params});
    },[fixture[key],theme]);
    await frame.waitForFunction(([key,theme])=>document.documentElement.dataset.theme===theme&&
-      (key==='sources'?!document.querySelector('#evidence').hidden:key==='settings'?!document.querySelector('#settings').hidden:
+      (key==='guided'?!document.querySelector('#walkthrough').hidden:key==='sources'?!document.querySelector('#evidence').hidden:key==='settings'?!document.querySelector('#settings').hidden:
        document.querySelector('#title').textContent.includes(key==='luke'?'Luke':'Judges')&&!document.body.classList.contains('compact')),[key,theme]);
   };
   let checks=0;
@@ -67,7 +68,16 @@ print(json.dumps(dict(luke=pack(luke),judges=pack(judges),settings=pack(settings
     await frame.click('#evidence article:first-child summary');
     await frame.waitForSelector('#evidence .entry');
     await check('entry');
+    await show('guided',theme);
+    assert.equal(await frame.locator('#walkthrough article>p').count(),2);
+    assert.equal(await frame.locator('#walkthrough details[open]').count(),0);
+    assert.ok(await frame.isHidden('#evidence'));
+    await check('inline');
+    await frame.click('#walkthrough article:first-child summary');
+    await frame.waitForSelector('#walkthrough .entry');
+    await check('inline-expanded');
     await show('settings',theme);
+    assert.ok(await frame.isHidden('#walkthrough'));
     await check('preferences');
     await frame.click('#extras>summary');
     await frame.click('#extras details summary');

@@ -40,6 +40,12 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(evidence['compact'])
                     self.assertEqual(evidence['entries'][0]['surface'],noun['surface'])
                     self.assertTrue(evidence['entries'][1]['unavailable'])
+                    guided=await query('show_evidence',citations=[noun['citation']],notes=['Greek noun.'])
+                    self.assertTrue(guided['walkthrough'])
+                    self.assertEqual(guided['entries'][0]['studyNote'],'Greek noun.')
+                    self.assertEqual([s['id'] for s in guided['sources']],['morphgnt'])
+                    for ids,notes in [([noun['citation']],[]),([noun['citation']+'x'],['Invalid.'])]:
+                        self.assertTrue((await c.call_tool('show_evidence',dict(citations=ids,notes=notes))).isError)
                     senses=(await query("lookup_lexicon",lemma="ἁρπαγμός"))["entries"]
                     self.assertTrue(senses)
                     self.assertTrue((await query('verify_citation',citation=senses[0]['citation']))['verified'])

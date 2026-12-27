@@ -145,7 +145,7 @@ body.waiting,body.compact{background:transparent}
 body.waiting main{padding:4px 12px}
 body.waiting #status{margin:0}
 body.compact main{padding:0}
-body.compact main>:not(#evidence){display:none!important}
+body.compact main>:not(#evidence):not(#walkthrough){display:none!important}
 #evidence{background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:0 14px}
 #evidence>summary{display:flex;align-items:center;gap:9px;min-height:48px;padding:9px 0;line-height:1.4;font-weight:600}
 #evidence>summary:after{margin-left:auto;flex:none}
@@ -252,10 +252,17 @@ header{justify-content:flex-start}
 
 #evidence article{padding:6px 0}
 #evidence>div{border-top:1px solid var(--rule);padding-bottom:6px}
+#walkthrough{padding:0 2px;overflow-wrap:anywhere}
+#walkthrough article{padding:10px 0 3px}
+#walkthrough article+article{border-top:1px solid var(--rule)}
+#walkthrough p{font:400 16px/1.55 system-ui,sans-serif;color:var(--ink);margin:0;white-space:pre-line}
+#walkthrough .reference>summary{min-height:44px;align-items:center;justify-content:flex-start;gap:8px}
+#walkthrough .entry{background:var(--paper);padding:12px;border-radius:10px}
 </style>
 </head>
 <body class="waiting">
 <main>
+<div id="walkthrough" hidden aria-label="Study notes"></div>
 <details id="evidence" hidden><summary></summary><div></div></details>
 <header>
 <div class="brand"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 5Q7 3 12 7Q17 3 22 5V20Q17 18 12 21Q7 18 2 20Z M12 7V21 M12 1V3 M5 9L9 10 M19 9L15 10"/></svg>Berean</div>
@@ -1043,7 +1050,10 @@ function render(result) {
   document.body.classList.remove('waiting');
   document.body.classList.toggle('compact',!!data.compact);
   const fold=$('evidence');
-  fold.hidden=!data.compact;
+  const notes=$('walkthrough');
+  notes.replaceChildren();
+  notes.hidden=!(data.compact&&data.walkthrough);
+  fold.hidden=!data.compact||!!data.walkthrough;
   fold.open=false;
   fold.lastElementChild.replaceChildren();
   if(data.compact){
@@ -1058,12 +1068,13 @@ function render(result) {
     fold.firstElementChild.replaceChildren(mark,el('span',preview,'preview'),el('span',count,'total'));
     for(const row of rows){
       const item=el('article'),prefix='['+row.number+'] ';
+      if(data.walkthrough&&row.studyNote)item.append(el('p',row.studyNote));
       if(row.unavailable)item.append(el('small',prefix+'Unavailable or excluded'));
       else {
         const title=row.surface?shortName(row.source)+' · '+reference(row)+' · '+row.surface:dictionaryLabel(row);
         item.append(citation(prefix+title,[row]));
       }
-      fold.lastElementChild.append(item);
+      (data.walkthrough?notes:fold.lastElementChild).append(item);
     }
     return;
   }
