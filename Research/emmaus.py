@@ -12,7 +12,7 @@ from urllib.parse import quote, unquote
 
 SOURCE = "emmaus"
 REPO = "https://github.com/helioryn/emmaus"
-RELEASE = REPO + "/releases/tag/v1.1.3"
+RELEASE = REPO + "/releases/tag/packs-v3"
 PACKS = REPO + "/releases/tag/packs-v2"
 PLANS_URL = REPO + "/blob/d896711fb071372fb7e11ed584e83a4127e093f0/Sources/Emmaus/Plans.swift"
 STEP = "STEP Bible, STEPBible.org, CC BY 4.0"
@@ -56,6 +56,11 @@ TABLES = {
     "plans": ("plan_days", "plan day"),
 }
 KINDS = tuple(TABLES)
+GUIDES = ("chapter_guide", "book_guide")
+TABLES.update(chapter_guide=("chapter_guides","book chapter section position"),
+              book_guide=("book_guides","book section position"))
+SECTIONS={"what_happens":"What happens","outline":"Outline","question":"Study question",
+          "christ":"Christ in this book","timeline":"Timeline"}
 MAX_OFFSET = 1_000_000
 
 
@@ -85,7 +90,7 @@ def _core():
         with _open(_path()) as db:
             meta = dict(db.execute("SELECT key,value FROM meta"))
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            required = {"books", *(t for t, _ in TABLES.values())}
+            required = {"books", *(t for t, _ in (TABLES[k] for k in KINDS))}
             if meta.get("schema") != "1" or "translation" in meta or not tables >= required:
                 raise ValueError("Unsupported Emmaus core database.")
             yield db, meta.get("built", "schema 1")
@@ -106,7 +111,10 @@ def status():
                 coverage = "Interlinear coverage varies by chapter and verse."
                 if uncovered:
                     coverage += " No interlinear for " + ", ".join(uncovered) + "."
+                guides=db.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('book_guides','chapter_guides','guide_sources')").fetchone()[0]==3
+                works=[r[0] for r in db.execute("SELECT DISTINCT work FROM commentaries ORDER BY work")]
                 s.update(available=True, revision=revision, translations=codes,
+                         library_version=3 if guides else 2, guides=guides, commentators=works,
                          edition=f"Emmaus · {revision}", scope="Study resources and " + ", ".join(codes)
                          + ". " + coverage, warnings=[coverage])
     except (ValueError, OSError) as exc:
@@ -271,6 +279,18 @@ def _record(db, books, revision, kind, r, edition=None):
                   if label in ("Easton", "Smith") else
                   "BibleData, © 2021–2026 Brady Stephenson, CC BY 4.0")
         d.update(title=title, locator=f"{label} · {title} · entry {r['id']}", body=body, attribution=credit)
+    elif kind in GUIDES:
+        src=db.execute("SELECT * FROM guide_sources WHERE id=?", (r["source"],)).fetchone()
+        if not src:
+            raise ValueError("Missing guide credit")
+        title=SECTIONS.get(r["section"],r["section"])
+        b=books[r["book"]]["name"]
+        chapter=r["chapter"] if kind=="chapter_guide" else 0
+        place=b+(f" {chapter}" if chapter else "")
+        d.update(title=title,book=b,chapter=chapter,section=r["section"],position=r["position"],
+                 guide_source=r["source"],edition=src["edition"],license=src["licence"],
+                 locator=f"{place} · {title} · {src['author']} · §{r['position']}",
+                 body=" — ".join(filter(None,[r["detail"],r["body"]])),attribution=src["attribution"])
     elif kind == "commentary":
         label = WORKS.get(r["work"], r["work"])
         location = ref(r["book"], r["chapter"], r["verse_start"], r["verse_end"])
@@ -295,7 +315,7 @@ def _fold(s):
                    if not unicodedata.combining(c))
 
 
-def _rows(db, kind, term, book_id, chapter, start, end, code, limit, offset):
+def _rows(db, kind, term, book_id, chapter, start, end, code, limit, offset, works=None):
     table, keys = TABLES[kind]
     order = ",".join(keys.split())
     fields = "rowid,*" if kind == "cross_refs" else "*"
@@ -332,9 +352,22 @@ def _rows(db, kind, term, book_id, chapter, start, end, code, limit, offset):
                 add("verse_start<=? AND verse_end>=?", end, start)
             else:
                 add(prefix + "verse BETWEEN ? AND ?", start, end)
-    if kind == "cross_refs":
+    if kind in GUIDES:
+        add("book=?",book_id)
+        if kind=="chapter_guide":
+            add("chapter=?",chapter)
+        if term: add("section=?",term)
+        if works is not None:
+            excluded=[w for w in ("matthew-henry","scofield") if w not in works]
+            if excluded:
+                add("source NOT IN ("+",".join("?" for _ in excluded)+")", *excluded)
+        order="CASE section WHEN 'what_happens' THEN 1 WHEN 'outline' THEN 2 ELSE 3 END,section,position"
+    elif kind == "cross_refs":
         order = "from_verse,votes DESC,to_book,to_chapter,to_verse_start,to_verse_end,rowid"
     elif kind == "commentary":
+        if works is not None:
+            if not works: add("0")
+            else: add("work IN ("+",".join("?" for _ in works)+")",*works)
         if term:
             add("work=?", term.lower().replace(" ", "-"))
         order = "verse_start,verse_end,work,id"
@@ -370,13 +403,15 @@ def _books(db):
     return {r["id"]: r for r in db.execute("SELECT * FROM books ORDER BY id")}
 
 
-def query(kind, query="", book="", chapter=0, start=0, end=0, translation="", offset=0, limit=20):
+def query(kind, query="", book="", chapter=0, start=0, end=0, translation="", offset=0, limit=20, works=None):
     """Return at most 80 rows, with the next offset in result rows, never words or bytes."""
-    if kind not in KINDS:
-        raise ValueError("Unknown kind. Choose " + ", ".join(KINDS))
+    if kind not in TABLES:
+        raise ValueError("Unknown kind. Choose " + ", ".join(TABLES))
     if not all(type(n) is int for n in (chapter, start, end, offset, limit)) or not (
             0 <= offset <= MAX_OFFSET and 1 <= limit <= 80 and 0 <= chapter <= 150):
         raise ValueError("Invalid page or chapter. Use a limit from 1 to 80.")
+    if kind in GUIDES and (not book.strip() or (kind=="chapter_guide" and not chapter)):
+        raise ValueError("Select a book and a chapter for a chapter guide.")
     term, book, code = query.strip(), book.strip(), translation.strip().upper()
     if len(query) > 160 or len(book) > 60 or "\0" in term or (code and not re.fullmatch("[A-Z0-9]{2,8}", code)):
         raise ValueError("Invalid search term, book or translation code.")
@@ -407,7 +442,7 @@ def query(kind, query="", book="", chapter=0, start=0, end=0, translation="", of
         else:
             with _verses(db, edition) as store:
                 page, total, missing = _rows(store, kind, term, book_id, chapter, start, end,
-                                             edition["code"] if edition else "", limit, offset)
+                                             edition["code"] if edition else "", limit, offset, works)
                 rows = list(page)
         cards, size = [], 0
         for row in rows:
@@ -447,7 +482,7 @@ def verify(citation):
     if not isinstance(citation, str) or len(citation) > 1200:
         return None
     parts = citation.split(":")
-    if len(parts) < 4 or parts[0] != SOURCE or parts[1] not in KINDS or not re.fullmatch("[0-9a-f]{24}", parts[-1]):
+    if len(parts) < 4 or parts[0] != SOURCE or parts[1] not in TABLES or not re.fullmatch("[0-9a-f]{24}", parts[-1]):
         return None
     kind = parts[1]
     table, keys = TABLES[kind]

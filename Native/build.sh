@@ -58,9 +58,9 @@ else
     if [[ -n "${EMMAUS_DB_SOURCE:-}" ]]; then
         cp "$EMMAUS_DB_SOURCE" "$res/bible.db"
     else
-        curl -fLsS --retry 3 -o "$res/bible.db" https://github.com/helioryn/emmaus/releases/download/v1.1.3/bible.db
+        curl -fLsS --retry 3 -o "$res/bible.db" https://github.com/helioryn/emmaus/releases/download/packs-v3/bible.db
     fi
-    echo "f523e924010000d5627a1676c410e670a20fa59e86fbf155356b0ebe43cf12c7  $res/bible.db" | shasum -a 256 -c -
+    echo "cc7b37ea8364fdd6980c94e6c59bfb3b155ddaba27be6dc7644234c0db168147  $res/bible.db" | shasum -a 256 -c -
     cp "$src/Resources/journey-scene-v2.webp" "$res/"
     (cd "$src" && swift build -c release)
     cp "$src/.build/release/Emmaus" "$bin"

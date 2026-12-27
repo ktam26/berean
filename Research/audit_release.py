@@ -28,6 +28,14 @@ def audit(complete=False):
         report['words']=dict(db.execute('select source,count(*) from tokens group by source'))
         require(report['words']==dict(swete=25,lxx=623440,morphgnt=137554,oshb=305507),'Unexpected word counts')
     with closing(sqlite3.connect((home/'bible.db').as_uri()+'?mode=ro',uri=True)) as db:
+        report['v3']={k:db.execute('select count(*) from '+k).fetchone()[0] for k in ('commentaries','chapter_guides','book_guides','guide_sources')}
+        report['works']=[r[0] for r in db.execute('select distinct work from commentaries')]
+        print(report['v3'],report['works'])
+        require(report['v3']==dict(commentaries=84805,chapter_guides=6100,book_guides=90,guide_sources=5),'Incomplete v3 core')
+        require(set(report['works'])==set(emmaus.WORKS),'Unknown commentary work')
+        for kind in emmaus.GUIDES:
+            rows=server.emmaus_study(kind,book='Luke',chapter=4)['entries']
+            require(rows and all(server.verify_citation(r['citation'])['verified'] for r in rows),'Guide citation failed')
         report['interlinear']=dict(db.execute('select lang,count(*) from interlinear group by lang'))
         report['missing_interlinear_books']=[r[0] for r in db.execute('select name from books where not exists(select 1 from interlinear where book=books.id)')]
         report['luke_glosses']=db.execute("select count(*) from interlinear where book=42 and chapter=4 and verse<=13 and trim(gloss)!=''").fetchone()[0]

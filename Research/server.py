@@ -5,7 +5,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations, Resource, CallToolResult, TextContent
 from mcp.server.lowlevel.helper_types import ReadResourceContents
-import corpus, lexicon, accuracy, emmaus, research, syntax_data
+import corpus, lexicon, accuracy, emmaus, research, syntax_data, preferences
 from starlette.responses import JSONResponse, FileResponse
 from functools import lru_cache
 LEX={lexicon.SOURCE:lexicon}
@@ -29,12 +29,12 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v4.html"
+URI = "ui://berean/study-v5.html"
 mcp = FastMCP("Berean", instructions=(
     "Start with study_passage. Follow next_offset to completion when discussing a range. For English glosses, transliteration and Strong’s, call emmaus_study(kind='interlinear') in its own numbering. Never transfer glosses by position between editions. If STEPBible lacks an interlinear, use syntax_study for separately credited Cherith glosses and say which text is shown. Use study_context for repetitions, grammar landmarks and candidate cross-references, then read both passages. Use compare_readings for edition differences and compare_passages for Greek verbal parallels. Consult syntax_study for attributed clause and participant analysis when available. Use concordance for distributions and grammatical filters. "
     "Cite evidence inline as short plain references matching the Berean panel, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. Readers can open the entry in Berean and choose View raw data for the original file. Omit machine IDs unless requested. "
     "Separate observations from proposed syntax, historical context, literary structure and theological synthesis. Show what a cited lexicon or commentary actually says. Do not call a parallel a quotation on overlap alone. Name the edition, check warnings and verse numbering, cite alternatives, distinguish database verification from interpretation. "
-    "Never infer absence beyond installed coverage. Start with the passage. Source preferences are optional under Sources at the bottom. Call list_sources only for explicit setup or coverage questions. Follow the returned profile guidance and scope. Use lookup_lexicon before attributing a sense."),**opts)
+    "Never infer absence beyond installed coverage. Start with the passage. For onboarding, setup or changing preferences, call list_sources and let the user select settings. Never save without their explicit choice. For study, use their profile. Primary sources are preferred, secondary only when relevant, request only when explicitly requested, excluded never. Pass requested=false for automatic Emmaus lookups. Use the chosen translation when no other version is specified. Keep commentary and guide observations separate from Scripture. Follow the returned profile guidance and scope. Use lookup_lexicon before attributing a sense."),**opts)
 meta = {"ui":{"resourceUri": URI}, "openai/outputTemplate": URI}
 read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 write = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
@@ -48,7 +48,7 @@ async def components():
 
 @mcp._mcp_server.read_resource()
 async def read_component(uri):
-    if str(uri) not in (URI, "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
+    if str(uri) not in (URI, "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     return [ReadResourceContents(content=study_view(),mime_type=MIME)]
 
@@ -91,7 +91,8 @@ def state(db):
     path=profile_path()
     p=json.loads(path.read_text()) if path.exists() else dict(configured=False,preset="Custom",enabled=ids)
     p['enabled']=[i for i in p['enabled'] if i in ids]
-    p["guidance"]={"Biblical theology":"Start with literary context, repeated words and ancient setting. Trace proposed links to Jesus separately from explicit text.",
+    preferences.defaults(p,core)
+    p["guidance"]={"Sermon preparation":"Start with the text. Distinguish observations, interpretation and application. Offer a concise sermon outline with citations and discussion questions. Respect the selected sources.","Biblical theology":"Start with literary context, repeated words and ancient setting. Trace proposed links to Jesus separately from explicit text.",
                    "Greek exegesis":"Explain parsing and clause structure, competing translations and uncertainties before application."}.get(p["preset"],"Separate primary data from your interpretation.")
     for s in sources:
         if s['id'] not in p['enabled']:
@@ -104,6 +105,7 @@ def list_sources() -> dict[str, Any]:
     """Open setup or inspect installed editions, current settings and verse coverage."""
     with library() as db:
         result=state(db)
+        result['setup']=True
         result['coverage']=[]
         for row in db.execute("select source,coverage,scope,revision from packs"):
             if row['source'] not in active(result['profile']):
@@ -113,20 +115,27 @@ def list_sources() -> dict[str, Any]:
         return result
 
 @mcp.tool(meta=meta,annotations=write,structured_output=True)
-def configure_sources(preset:str, enabled:list[str],levels:dict[str,str]|None=None) -> dict[str, Any]:
-    """Save a user's explicit selection locally. Only listed editions will return text."""
+def configure_sources(preset:str, enabled:list[str],levels:dict[str,str]|None=None,
+                      translation:str|None=None, collections:dict[str,str]|None=None,
+                      commentators:dict[str,str]|None=None) -> dict[str, Any]:
+    """Save explicit study preferences. Collections: commentary, guides, dictionary, topics, plans, cross_refs. Values primary/secondary/request/excluded. Commentators maps work IDs to overrides. Omitted optional settings stay unchanged."""
     with library() as db:
         result=state(db)
-        if preset not in ('Greek exegesis','Biblical theology','Custom') or not enabled or not set(enabled)<={s['id'] for s in result['sources']}:
+        if preset not in ('Greek exegesis','Biblical theology','Sermon preparation','Custom') or not enabled or not set(enabled)<={s['id'] for s in result['sources']}:
             raise ValueError('Choose a valid profile and at least one installed source.')
-        levels=levels or {}
+        if levels is None:
+            levels={k:v for k,v in result['profile'].get('levels',{}).items() if k in enabled}
         if not set(levels)<=set(enabled) or not set(levels.values())<={'primary','secondary','request'}:
             raise ValueError("Invalid priority for an enabled source")
         p=dict(configured=True,preset=preset,enabled=list(dict.fromkeys(enabled)),levels=levels)
+        core=next((s for s in result['sources'] if s['id']=='emmaus'),{})
+        p.update(preferences.update(result['profile'],core,translation,collections,commentators))
         with tempfile.NamedTemporaryFile('w',dir=HOME,delete=False) as f:
             json.dump(p,f)
         os.replace(f.name,profile_path())
-        return state(db)
+        saved=state(db)
+        saved.update(saved=True,message='Study preferences saved. Change them anytime under Sources.')
+        return saved
 
 def select(db,result,where,args,limit=1500,offset=0,explicit=None):
     ids=active(result['profile'],explicit)
@@ -205,6 +214,8 @@ def verify_citation(citation:str) -> dict[str, Any]:
             return r
         if citation.startswith('emmaus:'):
             record=emmaus.verify(citation) if 'emmaus' in r['profile']['enabled'] else None
+            if record and not preferences.permitted_record(r['profile'],record):
+                record=None
             key='tokens' if record and record.get('kind')=='interlinear' else 'entries'
             r.update(verified=bool(record),message='Record matches.' if record else 'Unverified or excluded.')
             r[key]=[record] if record else []
@@ -253,17 +264,31 @@ def search_forms(source:str,morph:str="",lemma:str="",near_lemma:str="",distance
 
 @mcp.tool(meta=meta,annotations=read,structured_output=True)
 def emmaus_study(kind:str,query:str="",book:str="",chapter:int=0,start:int=0,end:int=0,
-                 translation:str="",offset:int=0,limit:int=20) -> dict[str,Any]:
-    """Read Emmaus. Kinds: interlinear (STEPBible, own numbering), passage (BSB or installed translation), cross_refs, commentary, translations, search (phrase), dictionary, topics, strongs or occurrences (G/H number), morphology, plans. Use next_offset. Quote only the cited edition."""
+                 translation:str="",offset:int=0,limit:int=20,requested:bool=True) -> dict[str,Any]:
+    """Read Emmaus. Kinds: interlinear (STEPBible, own numbering), passage (preferred or installed translation), chapter_guide (book, chapter), book_guide (book), cross_refs, commentary (optional work ID), translations, search (phrase), dictionary, topics, strongs or occurrences (G/H number), morphology, plans. Set requested=false for automatic lookups. Use next_offset. Quote only the cited edition."""
     with library() as db:
         r=state(db)
         if 'emmaus' not in r['profile']['enabled']:
             r['message']='Emmaus is not installed or is excluded.'
             return r
-        r.update(emmaus.query(kind,query=query,book=book,chapter=chapter,start=start,end=end,
+        p=r['profile']
+        if not preferences.permitted(p,kind,requested):
+            r['message']='This collection is excluded or requires an explicit request. Change it under Sources → Study preferences.'
+            return r
+        core=next(s for s in r['sources'] if s['id']=='emmaus')
+        if kind in preferences.GUIDES and not core.get('guides'):
+            r['message']='This installation does not include v3 guides.'
+            return r
+        if not translation and kind in ('passage','search'):
+            translation=p['translation']
+        allowed=[w for w in core.get('commentators',[]) if preferences.permitted(p,kind,requested,w)]
+        if kind=='commentary' and query and query.strip().lower().replace(' ','-') not in allowed:
+            r['message']='This commentator is unavailable or excluded by your preferences.'
+            return r
+        r.update(emmaus.query(kind,query=query,book=book,chapter=chapter,start=start,end=end,works=allowed,
                               translation=translation,offset=offset,limit=limit))
         r['kind']=kind
-        r['emmaus_request']=dict(kind=kind,query=query,book=book,chapter=chapter,start=start,end=end,translation=translation,offset=offset,limit=limit)
+        r['emmaus_request']=dict(kind=kind,requested=requested,query=query,book=book,chapter=chapter,start=start,end=end,translation=translation,offset=offset,limit=limit)
         return r
 
 
@@ -291,7 +316,7 @@ def study_context(source:str,book:str,chapter:int,start:int,end:int|None=None) -
         r=state(db)
         research.require(r,source)
         r.update(research.context(db,source,book,chapter,start,end if end is not None else start,
-                                  'emmaus' in active(r['profile'])))
+                                  preferences.permitted(r['profile'],'cross_refs',False)))
         return r
 
 
