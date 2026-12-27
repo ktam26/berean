@@ -8,16 +8,29 @@ const dir=join(process.env.RUNNER_TEMP||require('os').tmpdir(),'berean-layouts')
 mkdirSync(dir,{recursive:true});
 const html=readFileSync('study.html','utf8');
 const fixture=JSON.parse(execFileSync('python3',['-c',`
-import server,json
+import server,json,study_export
 def pack(d):
     r=server.evidence_result(d)
     return dict(structuredContent=r.structuredContent,_meta=r.meta)
 luke=server.study_passage('Luke',4,4)
 judges=server.study_passage('Judges',6,14)
 records=[luke['tokens'][0],server.emmaus_study('cross_refs',book='Luke',chapter=4,start=4)['entries'][0]]
+v3=server.study_passage('Luke',4,3)['tokens']
+forms=[next(t for t in v3 if t['surface']==w) for w in ['Εἰ','εἶ','εἰπὲ']]
+v2=server.study_passage('Luke',4,2)['tokens']
+rows=forms+[server.syntax_study('Luke',4,3)['entries'][0],
+    server.lookup_lexicon('λέγω')['entries'][0],
+    next(t for t in v2 if t['surface']=='πειραζόμενος'),
+    next(t for t in judges['tokens'] if t['source']=='oshb'),
+    server.study_passage('Philippians',2,6)['tokens'][0],records[1]]
+study=server.show_evidence([r['citation'] for r in rows],title='Luke 4 · A test of sonship',sections=[
+    dict(title='Luke 4:3 · If you are the Son',kind='Grammar',note='The conditional uses Εἰ with the indicative εἶ. The command εἰπὲ follows.',refs=[1,2,3,4,5]),
+    dict(title='Luke 4:2 · Testing',kind='Observation',note='πειραζόμενος is a present passive participle.',refs=[6]),
+    dict(title='Compare the source records',kind='Context',note='Separate examples for checking multiple editions.',refs=[7,8,9])])
+study['canShare']=True
 settings=server.list_sources()
 settings.pop('coverage',None)
-print(json.dumps(dict(luke=pack(luke),judges=pack(judges),settings=pack(settings),
+print(json.dumps(dict(study=pack(study),document=study_export.render_study(study,hosted=True),luke=pack(luke),judges=pack(judges),settings=pack(settings),
     guided=pack(server.show_evidence([r['citation'] for r in records],['The Greek text opens here.', 'Compare this parallel.'])),
     sources=pack(server.show_evidence([r['citation'] for r in records])))))
 `],{encoding:'utf8',maxBuffer:5000000}));
@@ -35,6 +48,10 @@ print(json.dumps(dict(luke=pack(luke),judges=pack(judges),settings=pack(settings
    window.onmessage=({data:m})=>{
     if(m.method==='ui/initialize')deliver({id:m.id,result:{protocolVersion:'2026-01-26',hostContext:{theme:'light'}}});
     if(m.method==='ui/notifications/initialized')window.connected=true;
+    if(m.method==='tools/call'&&m.params.name==='share_study'){
+      window.sent=m.params.arguments;
+      return deliver({id:m.id,result:{structuredContent:{link:'https://study.test/read/'+'a'.repeat(43),expires:1900000000}}});
+    }
     if(m.method==='tools/call')deliver({id:m.id,result:{structuredContent:{tokens:[],entries:[]}}});
    };
    frame.srcdoc=widget;
@@ -47,7 +64,7 @@ print(json.dumps(dict(luke=pack(luke),judges=pack(judges),settings=pack(settings
     deliver({method:'ui/notifications/tool-result',params});
    },[fixture[key],theme]);
    await frame.waitForFunction(([key,theme])=>document.documentElement.dataset.theme===theme&&
-      (key==='guided'?!document.querySelector('#walkthrough').hidden:key==='sources'?!document.querySelector('#evidence').hidden:key==='settings'?!document.querySelector('#settings').hidden:
+      (key==='study'?!!document.querySelector('#studyActions button'):key==='guided'?!document.querySelector('#walkthrough').hidden:key==='sources'?!document.querySelector('#evidence').hidden:key==='settings'?!document.querySelector('#settings').hidden:
        document.querySelector('#title').textContent.includes(key==='luke'?'Luke':'Judges')&&!document.body.classList.contains('compact')),[key,theme]);
   };
   let checks=0;
@@ -76,6 +93,20 @@ print(json.dumps(dict(luke=pack(luke),judges=pack(judges),settings=pack(settings
     await frame.click('#walkthrough article:first-child summary');
     await frame.waitForSelector('#walkthrough .entry');
     await check('inline-expanded');
+    await show('study',theme);
+    assert.equal(await frame.locator('.study-section').count(),3);
+    assert.equal(await frame.locator('.study-section .reference').count(),9);
+    assert.equal(await frame.locator('.study-section details[open]').count(),0);
+    await check('walkthrough');
+    await frame.locator('.evidence-group > summary').first().click();
+    await frame.locator('.evidence-group .reference > summary').first().click();
+    await frame.waitForSelector('.study-section .entry');
+    await check('walkthrough-open');
+    await frame.click('#studyActions button');
+    await frame.waitForSelector('#studyActions input');
+    assert.equal(await page.evaluate(()=>window.sent.citations.length),9);
+    assert.equal(await page.evaluate(()=>window.sent.sections.length),3);
+    await check('share');
     await show('settings',theme);
     assert.ok(await frame.isHidden('#walkthrough'));
     await check('preferences');
@@ -91,6 +122,20 @@ print(json.dumps(dict(luke=pack(luke),judges=pack(judges),settings=pack(settings
     await check('hebrew');
    }
   }
+  await page.setContent(fixture.document);
+  for(const width of [320,768]){
+    await page.setViewportSize({width,height:900});
+    await page.emulateMedia({media:'screen'});
+    assert.equal(await page.locator('.record:visible').count(),0);
+    await page.locator('.evidence label').first().click();
+    assert.equal(await page.locator('.record:visible').count(),1);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator('.evidence label').first().click();
+    await page.emulateMedia({media:'print'});
+    assert.equal(await page.locator('.record:visible').count(),9);
+    assert.ok((await page.pdf()).length>10000);
+  }
+  console.log('Hosted study, expanded evidence and print to PDF passed');
   assert.deepEqual(errors,[]);
   console.log(checks,'layouts passed');
  } finally {await browser.close()}

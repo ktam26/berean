@@ -258,6 +258,43 @@ async function run(theme){
   await pause();
   assert.match($('#evidence').textContent,/Test entry/);
   assert.match($('#evidence').textContent,/Unavailable/);
+  const guided={compact:true,walkthrough:true,entries:[{...one,number:1,studyNote:'Legacy note'}]};
+  render(result(guided));
+  assert.equal($('#walkthrough>article>p').textContent,'Legacy note');
+  $('#walkthrough .reference>summary').click();await pause();
+  assert.equal($('#walkthrough .excerpt').textContent,one.surface);
+  const records=[one,syntax,two,entry,{...one,source:'lxx'},{...entry,kind:'commentary'},
+    data.examples['Abbott-Smith · ἁρπαγμός'].structuredContent.entries[0]];
+  render(result({...guided,title:'Luke 2:49',entries:records.map((row,i)=>({...row,number:i+1})).reverse(),
+    sections:[
+      {title:'Reading the sentence',kind:'Grammar',note:'First line\nSecond line',refs:[1,2,3,4]},
+      {title:'Wider context',kind:'Literary connection',note:'A <strong>literal</strong> note',refs:[5,6,7,2]}
+    ]}));
+  assert.ok($('#evidence').hidden&&!$('#walkthrough').hidden);
+  assert.equal($('#walkthrough h1').textContent,'Luke 2:49');
+  const sections=d.querySelectorAll('#walkthrough>.study-section');
+  assert.equal(sections.length,2);
+  assert.equal(sections[1].querySelector('.study-kind').textContent,'Literary connection');
+  assert.equal(sections[1].querySelector('.study-note').textContent,'A <strong>literal</strong> note');
+  assert.equal($('#walkthrough .study-note').textContent,'First line\nSecond line');
+  assert.ok(!$('#walkthrough details[open]')&&!$('#walkthrough .entry'));
+  const groups=d.querySelectorAll('#walkthrough .evidence-group');
+  assert.deepEqual([...groups].map(g=>g.querySelector('summary').firstChild.textContent),
+    ['Greek grammar','Syntax','Cross-references','Old Testament · Septuagint','Commentary','Word studies','Syntax']);
+  assert.equal(groups[0].querySelectorAll('.reference').length,2);
+  groups[0].querySelector('summary').click();
+  groups[0].querySelector('.reference>summary').click();await pause();
+  assert.equal(groups[0].querySelector('.excerpt').textContent,one.surface);
+  assert.equal(groups[0].querySelector('.record').textContent,one.citation);
+  groups[1].querySelector('summary').click();
+  groups[1].querySelector('.reference>summary').click();await pause();
+  assert.equal(groups[1].querySelector('.syntax-line').textContent,syntax.body);
+  assert.match(groups[1].querySelector('.entry').textContent,/test clause/);
+  assert.ok(!groups[6].open&&!groups[6].querySelector('.entry'));
+  tool=(name,a,reply)=>reply(result({entries:[syntax],verified:true}));
+  groups[1].querySelector('.checking button').click();await pause();
+  assert.match(groups[1].querySelector('.checking small').textContent,/Matches/);
+  console.log(theme,'legacy and grouped walkthroughs, shared citations and syntax OK');
   const setup={sources:[{id:'emmaus',title:'Emmaus',translations:['BSB','KJV'],guides:true,commentators:['john-gill','lightfoot']}],
     tokens:[],setup:true,profile:{configured:false,preset:'Custom',enabled:['emmaus'],translation:'BSB'}};
   render({structuredContent:setup});

@@ -23,7 +23,7 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                         return r.structuredContent
                     catalog=(await c.list_tools()).tools
                     descriptions={t.name:t.description for t in catalog}
-                    self.assertIn('show_evidence with notes by default',descriptions['study_passage'])
+                    self.assertIn('show_evidence with sections by default',descriptions['study_passage'])
                     self.assertIn('Default presentation for studies',descriptions['show_evidence'])
                     self.assertEqual({t.name for t in catalog if (t.meta or {}).get('openai/outputTemplate')},
                                      {'list_sources','configure_sources','show_evidence','open_study'})
@@ -31,6 +31,9 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                     widget=(await c.read_resource(uri)).contents[0]
                     self.assertIn('profile=mcp-app',widget.mimeType)
                     self.assertIn('ui/initialize',widget.text)
+                    self.assertIn('research_passage',descriptions)
+                    share=next(t for t in catalog if t.name=='share_study')
+                    self.assertEqual(share.meta['ui']['visibility'],['app'])
                     catalog=await query('list_sources')
                     if not first:
                         self.assertEqual(catalog['profile']['enabled'],['morphgnt'])
@@ -51,6 +54,22 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual([s['id'] for s in guided['sources']],['morphgnt'])
                     for ids,notes in [([noun['citation']],[]),([noun['citation']+'x'],['Invalid.'])]:
                         self.assertTrue((await c.call_tool('show_evidence',dict(citations=ids,notes=notes))).isError)
+                    batch=await query('study_passage',book='Philippians',chapter=2,start=6)
+                    ids=[r['citation'] for r in batch['tokens'][:8]]
+                    self.assertGreater(len(ids),6)
+                    groups=[dict(title='Philippians 2:6',kind='Observation',note='Observe the wording.',refs=list(range(1,len(ids)+1))),
+                            dict(title='Revisit',kind='Grammar',note='Examine the verb.',refs=[1,2])]
+                    args=dict(citations=ids,sections=groups,title='Philippians 2')
+                    result=await c.call_tool('show_evidence',args)
+                    self.assertFalse(result.isError,str(result.content)[:300])
+                    self.assertEqual(result.structuredContent['verifiedRecords'],len(ids))
+                    self.assertEqual(result.meta['fullStudy']['sections'],groups)
+                    self.assertNotIn('Observe the wording',str(result.content))
+                    for refs in ([0],[len(ids)+1],[],[1]):
+                        args['sections']=[dict(groups[0],refs=refs)]
+                        self.assertTrue((await c.call_tool('show_evidence',args)).isError)
+                    args.update(sections=groups,citations=ids[:-1]+[ids[-1]+'x'])
+                    self.assertTrue((await c.call_tool('show_evidence',args)).isError)
                     senses=(await query("lookup_lexicon",lemma="ἁρπαγμός"))["entries"]
                     self.assertTrue(senses)
                     self.assertTrue((await query('verify_citation',citation=senses[0]['citation']))['verified'])

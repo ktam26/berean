@@ -253,11 +253,38 @@ header{justify-content:flex-start}
 #evidence article{padding:6px 0}
 #evidence>div{border-top:1px solid var(--rule);padding-bottom:6px}
 #walkthrough{padding:0 2px;overflow-wrap:anywhere}
-#walkthrough article{padding:10px 0 3px}
-#walkthrough article+article{border-top:1px solid var(--rule)}
-#walkthrough p{font:400 16px/1.55 system-ui,sans-serif;color:var(--ink);margin:0;white-space:pre-line}
+#walkthrough>article:not(.study-section){padding:10px 0 3px}
+#walkthrough>article+article{border-top:1px solid var(--rule)}
+#walkthrough>article>p,#walkthrough .study-note{font:400 16px/1.6 system-ui,sans-serif;color:var(--ink);margin:0;white-space:pre-line}
 #walkthrough .reference>summary{min-height:44px;align-items:center;justify-content:flex-start;gap:8px}
 #walkthrough .entry{background:var(--paper);padding:12px;border-radius:10px}
+#walkthrough h1{margin:6px 0 0;font-size:clamp(26px,4vw,32px);line-height:1.2}
+.study-section{padding:18px 0 10px}
+.study-kind{display:block;color:var(--g);font-weight:650;font-size:11px;text-transform:uppercase;letter-spacing:1.2px}
+.study-section h2{font:600 clamp(21px,3.2vw,24px)/1.25 var(--serif);letter-spacing:-.25px;text-transform:none;color:var(--ink);margin:4px 0 7px}
+.study-note{max-width:72ch;padding-bottom:8px}
+.evidence-group>summary{display:flex;align-items:center;min-height:44px;padding:6px 4px;gap:10px;font-weight:600}
+.evidence-group>summary small{margin-left:auto;font-weight:400;flex:none}
+.evidence-group[open]>summary{border-radius:6px;background:var(--wash);padding-inline:10px}
+.evidence-group[open]{padding-bottom:8px}
+#walkthrough .evidence-group>.reference>summary{font-size:14px;color:var(--ink);padding-inline:10px}
+#walkthrough .evidence-group>.reference>summary:after{margin-left:auto;color:var(--g)}
+.evidence-group>.reference>summary bdi{font:19px/1.5 var(--serif);color:var(--g)}
+.evidence-group>.reference>summary small{display:block;font-weight:400}
+.evidence-group .entry .body{margin-block:10px}
+.evidence-group .entry .checking{margin:8px 0 4px}
+.evidence-group .entry .info{font-size:14px;line-height:1.6}
+.evidence-group .entry .info small{padding-top:1px}
+.evidence-group .entry .syntax-line{display:block;padding:6px 0;font:14px/1.65 system-ui,sans-serif;white-space:normal;unicode-bidi:isolate}
+.syntax-line+.syntax-line{border-top:1px solid var(--rule)}
+@media(max-width:420px){
+ .evidence-group .entry .info{display:block}
+ .evidence-group .entry .info small{display:block}
+}
+#studyActions:not(:empty){margin:16px 0 4px;padding:12px 0;border-top:1px solid var(--rule);display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#studyActions small,#studyActions input{flex:1 1 100%;min-width:0}
+#studyActions input{font:14px system-ui;padding:10px;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:8px}
+#studyActions button{min-height:44px}
 </style>
 </head>
 <body class="waiting">
@@ -414,7 +441,7 @@ async function call(name,args) {
 }
 // Keep file locations separate from the scholarly references in the text.
 function unpack(result) {
-  const d=result?.structuredContent;
+  const d=result?._meta?.fullStudy||result?.structuredContent;
   if (!d || result.isError) throw Error(result?.content?.[0]?.text || 'Could not load this entry.');
   const raw=result._meta?.rawSources || {};
   const data={...d,slot:result._meta?.profileSlot};
@@ -591,6 +618,11 @@ function entryContent(rows) {
       body.dir=row.direction==='rtl'?'rtl':'auto';
       if (row.language) body.lang=row.language;
       part.append(el('small',dictionaryLabel(row)),body);
+      if (row.source==='macula' && current?.data.sections?.length && row.body) {
+        body.dir='ltr';
+        body.replaceChildren(...row.body.split('\n').map((line,i)=>el('span',(i?'\n':'')+line,'syntax-line')));
+      }
+      if (row.range_note) part.append(el('small',row.range_note,'source-note'));
       if (row.source==='macula' && row.analysis?.length) part.append(syntaxDetails(row.analysis));
       for (const [label,key] of [['Grammar','grammar'],['Source tag','morph'],['Derivation','derivation'],
                                   ['Pronunciation','pronunciation'],['KJV usage','kjv_usage']]) addInfo(part,label,row[key]);
@@ -1045,6 +1077,86 @@ function display(study) {
   }
   statusText(hint||(verses.length||d.setup?'':'Enter a passage to start studying.'));
 }
+function evidenceType(row) {
+  if (row.unavailable) return 'Unavailable citations';
+  if (row.source==='macula' || row.kind==='syntax') return 'Syntax';
+  if (['lxx','swete'].includes(row.source)) return 'Old Testament · Septuagint';
+  if (row.surface || row.kind==='morphology') {
+    if (row.source==='morphgnt' || row.language==='grc') return 'Greek grammar';
+    if (row.source==='oshb' || row.language==='heb') return 'Hebrew grammar';
+    return 'Original language';
+  }
+  if (['abbott-smith','bdb'].includes(row.source) || ['strongs','occurrences'].includes(row.kind))
+    return 'Word studies';
+  if (row.kind==='search' || row.kind==='passage') return 'Bible text';
+  return researchKinds[row.kind] || 'Other sources';
+}
+function studySection(section,byNumber) {
+  const block=el('article',null,'study-section');
+  block.append(el('span',section.kind,'study-kind'),el('h2',section.title),el('p',section.note,'study-note'));
+  const groups=new Map();
+  for (const number of new Set(section.refs)) {
+    const row=byNumber.get(number)||{number,unavailable:true};
+    const type=evidenceType(row);
+    if (!groups.has(type)) groups.set(type,[]);
+    groups.get(type).push(row);
+  }
+  for (const [type,rows] of groups) {
+    const group=el('details',null,'evidence-group'), heading=el('summary',type);
+    heading.append(el('small',rows.length+(rows.length===1?' citation':' citations')));
+    group.append(heading);
+    for (const row of rows) {
+      const prefix='['+row.number+'] ';
+      if (row.unavailable) {
+        group.append(el('small',prefix+'Unavailable or excluded','source-note'));
+        continue;
+      }
+      const source=citation(null,[row]), label=el('span',prefix);
+      if (row.surface) {
+        label.append(el('bdi',row.surface),el('small',row.locator||
+          [shortName(row.source),reference(row),'word '+row.position].join(' · ')));
+      } else label.append(dictionaryLabel(row));
+      source.firstElementChild.append(label);
+      group.append(source);
+    }
+    block.append(group);
+  }
+  return block;
+}
+function studyActions(box,data){
+  const hint=el('small','Anyone with the link can read these notes and sources for 7 days. Download a copy to keep it.');
+  hint.setAttribute('role','status');
+  const create=button('Create share link',async()=>{
+    create.disabled=true;
+    hint.textContent='Preparing a copy with source records…';
+    try {
+      const {title,sections,entries}=data;
+      const result=await request('tools/call',{name:'share_study',arguments:{title,sections,citations:entries.map(r=>r.citation)}});
+      const res=unpack(result);
+      const link=new URL(res.link);
+      if(link.protocol!=='https:'||!/^\/read\/[A-Za-z0-9_-]{43}$/.test(link.pathname))throw Error();
+      const field=el('input');
+      field.readOnly=true;
+      field.value=link.href;
+      field.setAttribute('aria-label','Share link');
+      field.onclick=()=>field.select();
+      const open=async url=>{
+        try{const r=await request('ui/open-link',{url});if(r?.isError)throw Error();}
+        catch{hint.textContent='Copy the link and open it in your browser to print or download.'}
+      };
+      const copy=button('Copy link',async()=>{
+        try{await navigator.clipboard.writeText(field.value);copy.textContent='Copied';}
+        catch{field.focus();field.select();hint.textContent='Copy the selected address to share this study.';}
+      });
+      hint.textContent='Anyone with this link can read the study until '+new Date(res.expires*1000).toLocaleDateString()+'. Use your browser’s Print command to save a PDF.';
+      box.replaceChildren(hint,field,copy,button('Open & print',()=>open(link.href)),button('Download HTML',()=>open(link.href+'?download=1')));
+    }catch{
+      create.disabled=false;
+      hint.textContent='Could not create this link. Check your sources and connection, then try again.';
+    }
+  });
+  box.append(hint,create);
+}
 function render(result) {
   const data=unpack(result);
   document.body.classList.remove('waiting');
@@ -1060,6 +1172,16 @@ function render(result) {
     current={data};
     sources=data.sources||[];
     const rows=data.entries||[];
+    if (data.walkthrough && data.sections?.length) {
+      if (data.title) notes.append(el('h1',data.title));
+      const byNumber=new Map(rows.map(row=>[row.number,row]));
+      for (const section of data.sections) notes.append(studySection(section,byNumber));
+      const actions=el('div');
+      actions.id='studyActions';
+      notes.append(actions);
+      if(data.canShare)studyActions(actions,data);
+      return;
+    }
     const mark=document.querySelector('.brand').cloneNode(true);
     mark.className='mark';
     const first=rows.find(row=>!row.unavailable);

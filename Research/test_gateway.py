@@ -227,7 +227,23 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
                         await self.call(a,'configure_sources',preset='Greek exegesis',
                                         enabled=['morphgnt'],collections={'guides':'excluded'})
                         await self.call(b,'configure_sources',preset='Custom',enabled=['oshb'])
+                        tokens=(await self.call(a,'study_passage',book='Philippians',chapter=2,start=6))['tokens']
+                        cites=[r['citation'] for r in tokens[:7]]
+                        shared=await self.call(a,'share_study',title='Philippians study',citations=cites,
+                            sections=[dict(title='Read carefully',kind='Observation',note='Study the wording.',refs=list(range(1,len(cites)+1)))])
+                        self.assertTrue(shared['link'].startswith(BASE+'/read/'))
                     else:
+                        page=await self.client.get(shared['link'])
+                        self.assertEqual(page.status_code,200)
+                        self.assertIn('Study the wording.',page.text)
+                        self.assertNotIn('profileSlot',page.text)
+                        self.assertIn('no-store',page.headers['Cache-Control'])
+                        self.assertNotIn('<script',page.text)
+                        self.assertIn('download=1',page.text)
+                        offline=await self.client.get(shared['link']+'?download=1')
+                        self.assertIn('attachment',offline.headers['Content-Disposition'])
+                        self.assertNotIn('?download=1',offline.text)
+                        self.assertEqual((await self.client.get(shared['link'][:-2]+'Zx' if not shared['link'].endswith('Zx') else shared['link'][:-2]+'Xz')).status_code,404)
                         first=(await self.call(a,'list_sources'))['profile']
                         second=(await self.call(b,'list_sources'))['profile']
                         self.assertEqual(first['storage'],'postgres')

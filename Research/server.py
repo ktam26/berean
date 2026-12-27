@@ -1,5 +1,11 @@
 """Berean study service. Stdio by default, OAuth required for hosted mode."""
 from typing import Any
+from contextvars import ContextVar
+from copy import deepcopy
+import sys
+import study_delivery
+from study_delivery import Section
+_snapshot=ContextVar('study_snapshot',default=None)
 import contextlib, hashlib, json, os, sqlite3, tempfile, unicodedata
 from pathlib import Path
 from mcp.server.fastmcp import FastMCP
@@ -31,11 +37,11 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v8.html"
+URI = "ui://berean/study-v9.html"
 mcp = FastMCP("Berean", instructions=(
-    "Default to an interactive walkthrough for Bible studies, passage reviews, word studies, exegesis and commentary, even when the reader does not say interactive. Gather evidence in the background, then call show_evidence once with notes and matching citation IDs in reading order. The notes are the full answer. Write natural, connected paragraphs, each paired with a record supporting its observation. Cite additional evidence briefly inline. Do not repeat the walkthrough or append a bibliography in chat. If a final message is needed, keep it to one short follow-up question. "
+    "Default to an interactive walkthrough for Bible studies, passage reviews, word studies, exegesis and commentary, even when the reader does not say interactive. Call research_passage for every study and follow up on key words or uncovered verses. Then call show_evidence once with title, sections and a unique array of exact citations. The sections are the full answer. Give each section a short passage heading, kind, note and refs (1-based positions into citations). Attach EVERY material claim to the relevant record. For a conditional cite the particle and verb, for an imperative the imperative itself, for parallels read and cite both texts. A noun cannot document a verb. Distinguish parsing from suggested function, quotations from echoes, and interpretation from observation. Group multiple records under the same note. Use lexical and syntax records where relevant. Avoid padding and never attribute your inference to a source. Write natural, connected paragraphs, each paired with a record supporting its observation. Cite additional evidence briefly inline. Do not repeat the walkthrough or append a bibliography in chat. If a final message is needed, keep it to one short follow-up question. "
     "For a brief factual follow-up, an explicit plain-text request, or when verified evidence is unavailable, answer directly with short inline references and explain any gaps. Do not force an unsupported claim into a panel. For an explicitly expandable source list use show_evidence without notes. Never expose citation IDs. Only open_study when the reader asks for the full passage or word explorer. "
-    "Start with study_passage. Follow next_offset to completion when discussing a range. For English glosses, transliteration and Strong’s, call emmaus_study(kind='interlinear') in its own numbering. Never transfer glosses by position between editions. If STEPBible lacks an interlinear, use syntax_study for separately credited Cherith glosses and say which text is shown. Use study_context for repetitions, grammar landmarks and candidate cross-references, then read both passages. Use compare_readings for edition differences and compare_passages for Greek verbal parallels. Consult syntax_study for attributed clause and participant analysis when available. Use concordance for distributions and grammatical filters. "
+    "Read study_passage for the complete text. Follow next_offset to completion when discussing a range. For English glosses, transliteration and Strong’s, call emmaus_study(kind='interlinear') in its own numbering. Never transfer glosses by position between editions. If STEPBible lacks an interlinear, use syntax_study for separately credited Cherith glosses and say which text is shown. Use study_context for repetitions, grammar landmarks and candidate cross-references, then read both passages. Use compare_readings for edition differences and compare_passages for Greek verbal parallels. Consult syntax_study for attributed clause and participant analysis when available. Use concordance for distributions and grammatical filters. "
     "Cite evidence inline as short plain references, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. If asked to open a cited entry, call show_evidence with its exact ID. Omit machine IDs unless requested. "
     "Separate observations from proposed syntax, historical context, literary structure and theological synthesis. Show what a cited lexicon or commentary actually says. Do not call a parallel a quotation on overlap alone. Name the edition, check warnings and verse numbering, cite alternatives, distinguish database verification from interpretation. "
     "Never infer absence beyond installed coverage. Start with the passage. For onboarding, setup or changing preferences, call list_sources and let the user select settings. Never save without their explicit choice. For study, use their profile. Primary sources are preferred, secondary only when relevant, request only when explicitly requested, excluded never. Pass requested=false for automatic Emmaus lookups. Use the chosen translation when no other version is specified. Keep commentary and guide observations separate from Scripture. Follow the returned profile guidance and scope. Use lookup_lexicon before attributing a sense."),**opts)
@@ -52,7 +58,7 @@ async def components():
 
 @mcp._mcp_server.read_resource()
 async def read_component(uri):
-    if str(uri) not in (URI, "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
+    if str(uri) not in (URI, "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     return [ReadResourceContents(content=study_view(),mime_type=MIME)]
 
@@ -80,7 +86,19 @@ def active(p, explicit=None):
         return [i for i in explicit if i in selected]
     return sorted([i for i in selected if levels.get(i)!="request"],key=lambda i:levels.get(i)=="secondary")
 
+@contextlib.contextmanager
+def study_scope():
+    # One reader snapshot per operation, never shared between simultaneous requests.
+    with library() as db:
+        token=_snapshot.set(state(db))
+    try:
+        yield
+    finally:
+        _snapshot.reset(token)
+
 def state(db):
+    if _snapshot.get() is not None:
+        return deepcopy(_snapshot.get())
     sources=[dict(r) for r in db.execute("select id,title,edition,license,url from sources order by id")]
     pack={r["source"]:dict(r) for r in db.execute("select source,revision,scope,attribution from packs")}
     for s in sources:
@@ -176,7 +194,7 @@ def select(db,result,where,args,limit=1500,offset=0,explicit=None):
 
 @mcp.tool(annotations=read,structured_output=True)
 def study_passage(book:str,chapter:int,start:int,end:int|None=None,offset:int=0,sources:list[str]|None=None,numbering:str="hebrew") -> dict[str, Any]:
-    """Research a passage in the background. For studies, finish with show_evidence with notes by default. For plain text or brief follow-ups cite edition, verse and relevant word position inline. No trailing source list. Return source-separated original language tokens. English book name and up to 25 verses. Use offset for pagination."""
+    """Research a passage in the background. For studies, finish with show_evidence with sections by default after research_passage. For plain text or brief follow-ups cite edition, verse and relevant word position inline. No trailing source list. Return source-separated original language tokens. English book name and up to 25 verses. Use offset for pagination."""
     end=start if end is None else end
     if len(book)>60 or (sources is not None and len(sources)>20) or not (1<=chapter<=151 and 1<=start<=end<=176 and end-start<25 and offset>=0):
         raise ValueError('Invalid chapter, verse range or offset')
@@ -375,14 +393,35 @@ def open_study(book:str,chapter:int,start:int,end:int|None=None,numbering:str="h
     return study_passage(book,chapter,start,end,numbering=numbering)
 
 
+@mcp.tool(annotations=read,structured_output=True)
+def research_passage(book:str,chapter:int,start:int,end:int|None=None,verse:int|None=None,word:int|None=None) -> dict[str,Any]:
+    """Start every study here. Automatically consult permitted lexical, syntactic and related texts. Focus with verse and 1-based word. Inspect candidate parallels before making claims. Use study_passage for complete wording."""
+    import study_research
+    with study_scope():
+        return study_research.gather(sys.modules[__name__],book,chapter,start,end,verse,word)
+
+
 @mcp.tool(meta=meta,annotations=read,structured_output=True)
-def show_evidence(citations:list[str], notes:list[str]|None=None) -> dict[str,Any]:
-    """Default presentation for studies and exegesis. Call once after research without waiting for an explicit interactive request. Provide 1–6 exact citation IDs and one short plain-text explanation per ID in notes, same order. Each explanation appears above its expandable record. Omit notes for a collapsed source list. Do not duplicate the widget in prose. Skip for plain-text requests and brief factual follow-ups."""
-    if not 1<=len(citations)<=6 or any(not c or len(c)>1200 for c in citations):
-        raise ValueError('Provide one to six returned citation IDs.')
+def show_evidence(citations:list[str], notes:list[str]|None=None, sections:list[Section]|None=None,
+                  title:str="Berean study") -> dict[str,Any]:
+    """Default presentation for studies. Use title, sections and up to 96 unique exact citation IDs, in order. Each section.refs lists all relevant 1-based citation numbers. Separate observations from interpretation. Do not repeat the answer in chat. Omit sections for a folded bibliography. notes is for older clients only."""
+    with study_scope():
+        return verified_study(citations,notes,sections,title)
+
+
+def verified_study(citations,notes,sections,title):
+    if not 1<=len(citations)<=96 or any(not c or len(c)>1200 for c in citations):
+        raise ValueError('Provide one to 96 returned citation IDs per study.')
+    if not title.strip() or len(title)>180:
+        raise ValueError('Supply a short study title.')
+    groups=None
+    if sections is not None:
+        if notes is not None or len(set(citations))!=len(citations):
+            raise ValueError('Use sections alone and reuse numbers for shared citations.')
+        groups=study_delivery.sections_for(sections,len(citations))
     if notes is not None and (len(notes)!=len(citations) or any(
-            not note.strip() or len(note)>750 for note in notes)):
-        raise ValueError('Supply one explanation of 1–750 characters per citation.')
+            not note.strip() or len(note)>4000 for note in notes)):
+        raise ValueError('Supply one explanation of 1–4000 characters per citation.')
     rows=[]
     for number,key in enumerate(citations,1):
         try:
@@ -395,15 +434,29 @@ def show_evidence(citations:list[str], notes:list[str]|None=None) -> dict[str,An
             rows.append(dict(number=number,unavailable=True))
         else:
             rows.append(dict(row,number=number))
+    missing=[row['number'] for row in rows if row.get('unavailable')]
+    if missing and (notes is not None or groups):
+        raise ValueError(f'Unverified citation positions {missing}. Recheck these records before showing notes.')
     if notes is not None:
-        if any(row.get('unavailable') for row in rows):
-            raise ValueError('An entry could not be verified. Recheck citations before showing notes.')
         for row,note in zip(rows,notes):
             row['studyNote']=note.strip()
     used={row.get('source') for row in rows}
-    return dict(compact=True,entries=rows,walkthrough=notes is not None,
-                sources=[s for s in result.get('sources',[]) if s['id'] in used],
+    return dict(compact=True,entries=rows,walkthrough=bool(groups or notes),
+                sections=groups,title=title.strip(),canShare=bool(store and groups),
+                sources=[{k:s[k] for k in ('id','title','edition','license','attribution','url','revision') if k in s}
+                         for s in _snapshot.get()['sources'] if s['id'] in used],
                 message="Already displayed. Do not repeat the notes or append a source list. Unavailable entries cannot support a claim.")
+
+
+@mcp.tool(meta={"ui":{"visibility":["app"]},"openai/widgetAccessible":True},
+          annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=False,idempotentHint=False,openWorldHint=True),
+          structured_output=True)
+def share_study(title:str,citations:list[str],sections:list[Section]) -> dict[str,Any]:
+    """Only on reader confirmation, create a seven-day link readable by anyone with it. Never send the link."""
+    if not REMOTE or not store:
+        raise ValueError('Link sharing is available on the hosted service.')
+    data=show_evidence(citations,sections=sections,title=title)
+    return study_delivery.snapshot(store,gateway.BASE,data)
 
 
 def evidence_result(data):
@@ -421,6 +474,11 @@ def evidence_result(data):
                 raw[row.get('citation') or row['id']] = url
             payload[group].append(row)
     metadata={'rawSources':raw}
+    if payload.get('sections'):
+        # Large evidence records belong in the component, not a second model response.
+        metadata['fullStudy']=payload
+        payload=dict(message=payload['message'],displayed=True,verifiedRecords=len(payload['entries']),
+                     sectionCount=len(payload['sections']))
     if REMOTE and 'profile' in payload:
         metadata['profileSlot']=hashlib.sha256(('settings-v1:'+gateway.owner()).encode()).hexdigest()[:24]
     return CallToolResult(
@@ -442,6 +500,10 @@ async def deliver_evidence(name, arguments):
 
 if REMOTE:
     mcp.custom_route('/connect',methods=['GET','POST'])(opts['auth_server_provider'].consent)
+    @mcp.custom_route('/read/{key}',methods=['GET'])
+    async def shared_study(request):
+        return await study_delivery.serve(request,store)
+
     @mcp.custom_route('/examples',methods=['GET'])
     async def examples(request):
         return FileResponse(HOME/'examples.html',media_type='text/html',
