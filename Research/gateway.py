@@ -52,6 +52,14 @@ class Provider:
         self.path=home/'oauth.sqlite'
         self.pending={}
         self.failed=[]
+        self.store=None
+        url=os.environ.get("BEREAN_DATABASE_URL")
+        if url:
+            from reader_store import ReaderStore
+            self.store=ReaderStore(url,registration)
+            return
+        if os.environ.get('RENDER')=='true':
+            raise RuntimeError("Configure BEREAN_DATABASE_URL before starting Berean on Render")
         with closing(sqlite3.connect(self.path)) as db:
             db.execute("CREATE TABLE IF NOT EXISTS records(kind TEXT,id TEXT,data TEXT,expiry INTEGER,PRIMARY KEY(kind,id))")
         self.path.chmod(0o600)
@@ -60,6 +68,9 @@ class Provider:
         data=obj.model_dump(mode='json')
         if kind in ('access','refresh','code'):
             data.pop('code' if kind=='code' else 'token')
+        if self.store:
+            self.store.put(kind,key,data,expiry)
+            return
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('delete from records where expiry<=?',(now(),))
             if db.execute('select count(*) from records where kind=?',(kind,)).fetchone()[0]>=4096:
@@ -67,12 +78,15 @@ class Provider:
             db.execute('INSERT INTO records VALUES(?,?,?,?)',(kind,hashlib.sha256(key.encode()).hexdigest(),json.dumps(data),expiry))
 
     def get(self,kind,key,cls,consume=False):
-        sql='DELETE FROM records' if consume else 'SELECT data FROM records'
-        sql+=' WHERE kind=? AND id=? AND expiry>?' + (' RETURNING data' if consume else '')
-        with closing(sqlite3.connect(self.path)) as db, db:
-            row=db.execute(sql,(kind,hashlib.sha256(key.encode()).hexdigest(),now())).fetchone()
-        if row:
-            data=json.loads(row[0])
+        if self.store:
+            data=self.store.get(kind,key,consume)
+        else:
+            sql='DELETE FROM records' if consume else 'SELECT data FROM records'
+            sql+=' WHERE kind=? AND id=? AND expiry>?' + (' RETURNING data' if consume else '')
+            with closing(sqlite3.connect(self.path)) as db, db:
+                row=db.execute(sql,(kind,hashlib.sha256(key.encode()).hexdigest(),now())).fetchone()
+            data=json.loads(row[0]) if row else None
+        if data is not None:
             if kind!='client':
                 data['code' if kind=='code' else 'token']=key
                 if data['owner'] not in self.invites.values():

@@ -12,6 +12,18 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      BEREAN_TEST_POSTGRES: postgresql://postgres:disposable@localhost:5432/postgres
     steps:
       - name: Set up isolated data directories
         run: |
@@ -24,6 +36,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check two readers across three clean installations
+        working-directory: Research
+        run: |
+          python3 -m pip install -r requirements.txt
+          python3 -m unittest test_gateway.HostedTest.test_redeploy
       - run: bash Research/cloud.sh
       - name: Rebuild, verify and test the complete installation
         working-directory: Research

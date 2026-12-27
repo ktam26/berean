@@ -22,8 +22,9 @@ RESOURCE = BASE + '/mcp'
 
 
 @contextmanager
-def pilot(home, keys):
-    env = dict(BEREAN_HTTP='1', BEREAN_REGISTRATION=secrets.token_urlsafe(32), BEREAN_ACCESS=','.join(keys), BEREAN_HOME=home,
+def pilot(home, keys, database='', registration=None):
+    env = dict(BEREAN_HTTP='1', BEREAN_DATABASE_URL=database, RENDER='false',
+               BEREAN_REGISTRATION=registration or secrets.token_urlsafe(32), BEREAN_ACCESS=','.join(keys), BEREAN_HOME=home,
                RENDER_EXTERNAL_URL=BASE, BEREAN_URL=BASE, PORT='10000')
     # FastMCP settings and routes are created once at import. Keep stdio tests independent.
     previous = {name: sys.modules.pop(name) for name in ('gateway', 'server') if name in sys.modules}
@@ -184,3 +185,42 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
                     self.assertIsInstance(record.exc_info[1], anyio.ClosedResourceError)
             self.assertEqual(len(list(Path(home).glob('*.json'))), 2)
             self.assertFalse((Path(home) / 'profile.json').exists())
+
+    @unittest.skipUnless(os.getenv('BEREAN_TEST_POSTGRES'), 'Disposable Postgres required')
+    async def test_redeploy(self):
+        keys=[secrets.token_urlsafe(36) for _ in range(2)]
+        secret=secrets.token_urlsafe(36)
+        for generation in range(3):
+            with tempfile.TemporaryDirectory() as home, pilot(
+                    home,keys,os.environ['BEREAN_TEST_POSTGRES'],secret) as app:
+                async with app.router.lifespan_context(app), httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=app),base_url=BASE) as self.client:
+                    if generation==0:
+                        self.client_id=await self.register()
+                        a,b=[await self.sign_in(key) for key in keys]
+                        await self.call(a,'configure_sources',preset='Greek exegesis',
+                                        enabled=['morphgnt'],collections={'guides':'excluded'})
+                        await self.call(b,'configure_sources',preset='Custom',enabled=['oshb'])
+                    else:
+                        first=(await self.call(a,'list_sources'))['profile']
+                        second=(await self.call(b,'list_sources'))['profile']
+                        self.assertEqual(first['storage'],'postgres')
+                        self.assertTrue(first['configured'])
+                        self.assertEqual(first['enabled'],['morphgnt'])
+                        self.assertEqual(first['collections']['guides'],'excluded')
+                        self.assertEqual(second['enabled'],['oshb'])
+                        self.assertEqual(second['collections']['guides'],'request')
+                        self.assertEqual(first['preset'],'Greek exegesis' if generation==1 else 'Sermon preparation')
+                        if generation==1:
+                            await self.call(a,'configure_sources',preset='Sermon preparation',enabled=['morphgnt'])
+                            form=dict(client_id=self.client_id,grant_type='refresh_token',
+                                      resource=RESOURCE,refresh_token=a['refresh_token'])
+                            renewed=await self.client.post('/token',data=form)
+                            self.assertEqual(renewed.status_code,200)
+                            a=renewed.json()
+                            self.assertEqual((await self.client.post('/token',data=form)).status_code,400)
+                        else:
+                            signed_in=await self.sign_in(keys[0])
+                            self.assertEqual(first,(await self.call(signed_in,'list_sources'))['profile'])
+                self.assertFalse(list(Path(home).glob('*.json')))
+                self.assertFalse((Path(home)/'oauth.sqlite').exists())

@@ -20,8 +20,10 @@ REMOTE=os.getenv("BEREAN_HTTP")=="1"
 if REMOTE:
     import gateway
     opts=gateway.options()
+    store=opts["auth_server_provider"].store
 else:
     opts={}
+    store=None
 
 def profile_path():
     return HOME/(gateway.owner()+".json" if REMOTE else "profile.json")
@@ -88,8 +90,14 @@ def state(db):
     if core.get("available"):
         sources.append(core)
     ids=[r["id"] for r in sources]
-    path=profile_path()
-    p=json.loads(path.read_text()) if path.exists() else dict(configured=False,preset="Custom",enabled=ids)
+    if store:
+        p=store.get('profile',gateway.owner())
+    else:
+        path=profile_path()
+        p=json.loads(path.read_text()) if path.exists() else None
+    if p is None:
+        p=dict(configured=False,preset="Custom",enabled=ids)
+    p['storage']='postgres' if store else 'local'
     p['enabled']=[i for i in p['enabled'] if i in ids]
     preferences.defaults(p,core)
     p["guidance"]={"Sermon preparation":"Start with the text. Distinguish observations, interpretation and application. Offer a concise sermon outline with citations and discussion questions. Respect the selected sources.","Biblical theology":"Start with literary context, repeated words and ancient setting. Trace proposed links to Jesus separately from explicit text.",
@@ -130,9 +138,12 @@ def configure_sources(preset:str, enabled:list[str],levels:dict[str,str]|None=No
         p=dict(configured=True,preset=preset,enabled=list(dict.fromkeys(enabled)),levels=levels)
         core=next((s for s in result['sources'] if s['id']=='emmaus'),{})
         p.update(preferences.update(result['profile'],core,translation,collections,commentators))
-        with tempfile.NamedTemporaryFile('w',dir=HOME,delete=False) as f:
-            json.dump(p,f)
-        os.replace(f.name,profile_path())
+        if store:
+            store.put('profile',gateway.owner(),p)
+        else:
+            with tempfile.NamedTemporaryFile('w',dir=HOME,delete=False) as f:
+                json.dump(p,f)
+            os.replace(f.name,profile_path())
         saved=state(db)
         saved.update(saved=True,message='Study preferences saved. Change them anytime under Sources.')
         return saved
