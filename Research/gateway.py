@@ -123,7 +123,7 @@ class Provider:
         return self.base+'/connect?ticket='+ticket
 
     async def consent(self,request):
-        headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'"}
+        headers={'Cache-Control':'no-store','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'"}
         ticket=request.query_params.get('ticket','')
         item=self.pending.get(ticket)
         if not item or item[0]<=now():

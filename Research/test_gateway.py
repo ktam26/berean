@@ -73,6 +73,7 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
         form = await self.client.get(ticket)
         self.assertEqual(form.status_code, 200)
         self.assertIn('Allow access', form.text)
+        self.assertEqual(form.headers['referrer-policy'], 'same-origin')
         self.assertEqual(form.headers['cache-control'], 'no-store')
         consent = await self.client.post(ticket, headers={'Origin': BASE}, data={'key': key})
         self.assertEqual(consent.status_code, 303, consent.text)
