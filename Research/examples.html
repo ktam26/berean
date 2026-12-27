@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Berean Study · Sample readings</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:880px;background:#f1eee8;color:#34291d;font:15px/1.5 system-ui;padding:20px 12px}h1{font:600 27px Georgia;margin:0 0 6px}p{margin:4px 0 16px}nav{display:flex;flex-wrap:wrap;gap:8px}select,button{font:inherit;min-height:42px;max-width:100%;background:#fffaf2;color:inherit;border:1px solid #ad9e87;border-radius:8px;padding:6px 10px}select{flex:auto}button{cursor:pointer}iframe{display:block;border:0;border-radius:12px;width:100%;margin:16px auto;box-shadow:0 2px 15px #0001}body.phone iframe{max-width:353px}body.dark{background:#101010;color:#f4efe5}body.dark select,body.dark button{background:#24221e;border-color:#564e44}small{display:block;text-align:center}
+</style>
+<h1>Sample readings</h1>
+<p>Open a numbered citation to inspect its source. Try Word study to explore a single word.</p>
+<nav><select id="sample" aria-label="Example"></select><button id="theme"></button><button id="width">Phone width</button></nav>
+<iframe title="Berean Study" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+<small>Read-only examples from the starter library. Verification uses the records checked at build time. Some dictionary entries are unavailable in this sample.</small>
+<script>
+const data=/*FIXTURES*/null;
+const frame=document.querySelector('iframe'), select=document.querySelector('select'),toggle=document.querySelector('#theme'),width=document.querySelector('#width');
+for(const key of Object.keys(data.examples)) select.add(new Option(key,key));
+const send=m=>frame.contentWindow.postMessage({jsonrpc:'2.0',...m},'*');
+const notify=(method,params)=>send({method:'ui/notifications/'+method,params});
+function appearance(dark){
+ document.body.classList.toggle('dark',dark);
+ toggle.textContent=dark?'Light mode':'Dark mode';
+ return dark?'dark':'light';
+}
+let theme=appearance(matchMedia('(prefers-color-scheme:dark)').matches);
+toggle.onclick=()=>{theme=appearance(theme!=='dark');notify('host-context-changed',{theme})};
+width.onclick=()=>{width.textContent=document.body.classList.toggle('phone')?'Full width':'Phone width'};
+select.onchange=()=>notify('tool-result',data.examples[select.value]);
+const validLinks=new Set([...Object.values(data.examples),...Object.values(data.index)].flatMap(x=>Object.values(x._meta.rawSources)));
+window.addEventListener('message',event=>{
+ const m=event.data;
+ if(event.source!==frame.contentWindow||m?.jsonrpc!=='2.0')return;
+ const reply=result=>send({id:m.id,result});
+ if(m.method==='ui/initialize')reply({protocolVersion:'2026-01-26',hostContext:{theme}});
+ if(m.method==='ui/notifications/initialized')select.onchange();
+ if(m.method==='ui/notifications/size-changed')frame.style.height=Math.min(30000,Math.ceil(m.params.height)+2)+'px';
+ if(m.method==='ui/open-link'){
+   const url=m.params.url;
+   if(validLinks.has(url))window.open(url,'_blank','noopener,noreferrer');
+   reply({isError:!validLinks.has(url)});
+ }
+ if(m.method==='tools/call'){
+   const a=m.params.arguments;
+   if(m.params.name==='lookup_lexicon')reply(data.index[a.source+'|'+a.lemma]||{structuredContent:{entries:[],message:'No exact entry in this sample.'}});
+   if(m.params.name==='verify_citation')reply({structuredContent:{verified:data.verified.includes(a.citation),tokens:[{citation:a.citation}],sample:true}});
+ }
+});
+frame.srcdoc=data.widget;
+</script>
+</html>

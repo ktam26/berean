@@ -3,10 +3,10 @@ from typing import Any
 import contextlib, hashlib, json, os, sqlite3, tempfile, unicodedata
 from pathlib import Path
 from mcp.server.fastmcp import FastMCP
-from mcp.types import ToolAnnotations, Resource
+from mcp.types import ToolAnnotations, Resource, CallToolResult, TextContent
 from mcp.server.lowlevel.helper_types import ReadResourceContents
 import corpus, lexicon
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, FileResponse
 from functools import lru_cache
 LEX={lexicon.SOURCE:lexicon}
 try:
@@ -29,10 +29,10 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v2.html"
+URI = "ui://berean/study-v3.html"
 mcp = FastMCP("Berean", instructions=(
     "Use study_passage for text and search_lemma for exact token matches. "
-    "Cite evidence inline with a compact linked edition, verse and word position. Keep long IDs in the panel unless requested. "
+    "Cite evidence inline as short plain references matching the Berean panel, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. Readers can open the entry in Berean and choose View raw data for the original file. Omit machine IDs unless requested. "
     "Distinguish published text and tags from your translation, exegesis or theology. "
     "Never infer absence beyond installed coverage. Start with the passage. Source preferences are optional under Sources at the bottom. Call list_sources only for explicit setup or coverage questions. Follow the returned profile guidance and scope. Use lookup_lexicon before attributing a sense."),**opts)
 meta = {"ui":{"resourceUri": URI}, "openai/outputTemplate": URI}
@@ -48,7 +48,7 @@ async def components():
 
 @mcp._mcp_server.read_resource()
 async def read_component(uri):
-    if str(uri) not in (URI, "ui://berean/study.html"):
+    if str(uri) not in (URI, "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     return [ReadResourceContents(content=study_view(),mime_type=MIME)]
 
@@ -148,7 +148,7 @@ def select(db,result,where,args,limit=1500,offset=0,explicit=None):
 
 @mcp.tool(meta=meta,annotations=read,structured_output=True)
 def study_passage(book:str,chapter:int,start:int,end:int|None=None,offset:int=0,sources:list[str]|None=None) -> dict[str, Any]:
-    """Return source-separated original language tokens. English book name and up to 25 verses. Use offset for pagination."""
+    """Show the study panel. Cite edition, reference and word number in plain text, without URLs. Return source-separated original language tokens. English book name and up to 25 verses. Use offset for pagination."""
     end=start if end is None else end
     if len(book)>60 or (sources is not None and len(sources)>20) or not (1<=chapter<=150 and 1<=start<=end<=176 and end-start<25 and offset>=0):
         raise ValueError('Invalid chapter, verse range or offset')
@@ -203,7 +203,7 @@ def verify_citation(citation:str) -> dict[str, Any]:
         return r
 
 
-@mcp.tool(annotations=read,structured_output=True)
+@mcp.tool(meta=meta,annotations=read,structured_output=True)
 def lookup_lexicon(lemma:str,source:str="abbott-smith",offset:int=0) -> dict[str,Any]:
     """Look up exact dictionary entries. Use abbott-smith for a Greek headword or bdb for a Hebrew Strong's number. Cite the returned entry and locator."""
     if len(lemma)>128 or offset<0:
@@ -235,8 +235,44 @@ def search_forms(source:str,morph:str="",lemma:str="",near_lemma:str="",distance
     with library() as db:
         return select(db,state(db),where,args,40,offset,[source])
 
+def evidence_result(data):
+    """Only the component needs the downloadable source locations."""
+    payload = dict(data)
+    raw = {}
+    for group in ('sources', 'tokens', 'entries'):
+        if group not in data:
+            continue
+        payload[group] = []
+        for item in data[group]:
+            row = dict(item)
+            url = row.pop('url', None)
+            if url:
+                raw[row.get('citation') or row['id']] = url
+            payload[group].append(row)
+    return CallToolResult(
+        structuredContent=payload,
+        content=[TextContent(type='text',text=json.dumps(payload,ensure_ascii=False))],
+        _meta={'rawSources':raw})
+
+
+@mcp._mcp_server.call_tool(validate_input=False)
+async def deliver_evidence(name, arguments):
+    # Preserve FastMCP argument validation, context and handler conversions.
+    result = await mcp.call_tool(name, arguments)
+    if isinstance(result,tuple) and len(result)==2 and isinstance(result[1],dict):
+        return evidence_result(result[1])
+    if isinstance(result,dict):
+        return evidence_result(result)
+    return result
+
+
 if REMOTE:
     mcp.custom_route('/connect',methods=['GET','POST'])(opts['auth_server_provider'].consent)
+    @mcp.custom_route('/examples',methods=['GET'])
+    async def examples(request):
+        return FileResponse(HOME/'examples.html',media_type='text/html',
+                            headers={'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'})
+
     @mcp.custom_route('/healthz',methods=['GET'])
     async def health(request):
         with library() as db:

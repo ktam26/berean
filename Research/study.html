@@ -39,7 +39,7 @@ form{padding-top:12px;align-items:end}
 #choices small{display:block;margin-top:5px}
 #status:empty,[hidden]{display:none}
 .text{font:22px/1.65 var(--serif);margin:9px 0 14px}
-.words{border-radius:9px;background:var(--card);margin:12px 0;max-height:340px;overflow:auto}
+.words{border-radius:9px;background:var(--card);margin:8px 0}
 details+details{border-top:1px solid var(--rule)}
 summary{padding:10px;display:grid;align-items:center;gap:6px;grid-template-columns:31% 1fr 25% 12px;list-style:none}
 summary::-webkit-details-marker{display:none}
@@ -76,7 +76,28 @@ a{text-underline-offset:3px}
 #customize,#change{min-height:38px}
 #more{margin-top:10px}
 #reading section+section{margin-top:18px}
-@media(max-width:480px){.words summary{grid-template-columns:1fr 1fr 12px}.words summary code{display:none}#choices label{font-size:13px}#choices select{font-size:14px}#settings{padding:8px}#lookup label:first-child{flex-basis:100%}}
+@media(max-width:480px){.words>details>summary{grid-template-columns:1fr 1fr 12px}.words>details>summary code{display:none}#choices label{font-size:13px}#choices select{font-size:14px}#settings{padding:8px}#lookup label:first-child{flex-basis:100%}}
+.reference>summary,.identifier>summary{display:flex;justify-content:space-between;padding:8px 2px;gap:12px;min-height:40px;text-align:left;letter-spacing:0;font:600 13px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+.reference>summary:after,.identifier>summary:after{content:'⌄';font:18px/1 Arial;flex:none}
+.reference[open]>summary:after,.identifier[open]>summary:after{content:'−'}
+.reference[open]>summary{background:transparent}
+.reference[open]>.entry+.text,section>.reference[open]+.text{display:none}
+.entry{border:1px solid var(--rule);border-radius:10px;background:var(--panel);padding:12px;font-size:15px;line-height:1.55}
+.entry strong{margin:0 0 8px}
+.entry .excerpt{font:21px/1.65 var(--serif)}
+.entry .info{display:grid;grid-template-columns:76px 1fr;gap:6px}
+.entry .credit{display:block;padding-top:9px;border-top:1px solid var(--rule);margin-top:6px;line-height:1.5}
+.raw,.checking{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.raw a{display:inline-flex;align-items:center;min-height:40px;font-size:13px}
+.record{display:block;text-align:left;user-select:all;overflow-wrap:anywhere}
+.checking button,.detail button{min-height:42px}
+#credits article{padding:3px 0}
+.detail .entry{padding:9px}
+#reading .text{margin-top:0}
+#reading>.reference:first-child{margin-top:8px}
+.words .detail .reference summary{display:flex}
+.words .detail .reference summary:after{grid-area:auto}
+.words .detail .entry p{margin:6px 0}
 </style>
 </head>
 <body>
@@ -199,14 +220,27 @@ async function call(name,args) {
     $('sources').disabled = !sources.length;
   }
 }
-function citation(title,url) {
+// Keep file locations separate from the scholarly references in the text.
+function unpack(result) {
+  const d=result?.structuredContent;
+  if (!d || result.isError) throw Error(result?.content?.[0]?.text || 'Could not load this entry.');
+  const raw=result._meta?.rawSources || {};
+  const data={...d};
+  for (const key of ['tokens','entries','sources']) {
+    if (d[key]) data[key]=d[key].map(r=>({...r,url:raw[r.citation||r.id]||r.url}));
+  }
+  return data;
+}
+function rawLink(url) {
+  const title='View raw data';
   let parsed;
   try { parsed = new URL(url); } catch { return el('span',title); }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return el('span',title);
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !['github.com','biblehub.com'].includes(parsed.hostname)) return el('span',title);
   const a = el('a',title);
   a.href = parsed.href;
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
+  if (document.documentElement.hasAttribute('data-sample')) return a;
   a.onclick = async event => {
     event.preventDefault();
     try {
@@ -231,7 +265,7 @@ function settings(open) {
     check.value = profile.enabled?.includes(s.id) ? profile.levels?.[s.id] || 'primary' : 'excluded';
     label.append(el('span',s.title),check);
     const meta = el('small');
-    meta.append(citation(s.edition || 'Source',s.url),s.license ? ' · ' + s.license : '');
+    meta.textContent=[s.edition,s.license].filter(Boolean).join(' · ');
     row.append(label,meta);
     $('choices').append(row);
   }
@@ -258,24 +292,107 @@ $('change').onclick=()=>{
 };
 const names={morphgnt:'MorphGNT · SBLGNT',oshb:'OSHB · Hebrew Bible',lxx:'Septuagint · Rahlfs',swete:'Swete · excerpt','abbott-smith':'Abbott-Smith',bdb:'BDB outline'};
 const used=new Map();
-function credit(id,url) {
-  if (used.has(id)) return;
-  const source=sources.find(s=>s.id===id);
-  if (!source) return;
+const reference=t=>t.book+' '+t.chapter+':'+t.verse;
+const shortName=id=>names[id]||id;
+function dictionaryLabel(e) {
+  return [shortName(e.source), e.lemma, e.page?'p. '+e.page:'',e.sense && e.sense!=='entry outline'?'sense '+String(e.sense).replace(/[.]$/,''):''].filter(Boolean).join(' · ');
+}
+function button(label,handler,cls) {
+  const b=el('button',label,cls);
+  b.type='button';
+  b.onclick=handler;
+  return b;
+}
+function rawDetails(row) {
+  const holder=el('div',null,'raw');
+  if (row.url) holder.append(rawLink(row.url));
+  if (row.citation) {
+    const id=el('details',null,'identifier');
+    id.append(el('summary','Record ID'),el('code',row.citation,'record'));
+    holder.append(id);
+  }
+  return holder;
+}
+function addInfo(parent,label,value) {
+  if (!value) return;
+  const p=el('p',null,'info');
+  p.append(el('small',label),el('bdi',value));
+  parent.append(p);
+}
+function verifyButton(row) {
+  const message=el('small');
+  message.setAttribute('role','status');
+  const verify=button('Verify citation',async()=>{
+    verify.disabled=true;
+    message.textContent='Checking…';
+    try {
+      const data=unpack(await request('tools/call',{name:'verify_citation',arguments:{citation:row.citation}}));
+      const match=[...data.tokens,...(data.entries||[])].some(x=>x.citation===row.citation);
+      message.textContent=data.verified&&match?(data.sample?'Matched the sample at build time.':'Matches the installed edition.'):'Unverified, changed or excluded.';
+    } catch { message.textContent='Unable to verify. Try again.'; }
+    finally { verify.disabled=false; }
+  });
+  const actions=el('div',null,'checking');
+  actions.append(verify,message);
+  return actions;
+}
+function entryContent(rows) {
+  const first=rows[0], block=el('div',null,'entry');
+  const src=sources.find(s=>s.id===first.source)||first;
+  if (first.text!==undefined) {
+    block.append(el('strong',first.lemma));
+    for (const row of rows) {
+      const part=el('article');
+      part.append(el('small',dictionaryLabel(row)),el('p',row.text),verifyButton(row),rawDetails(row));
+      block.append(part);
+    }
+  } else {
+    block.append(el('strong',reference(first)));
+    const passage=el('p',rows.map(r=>r.surface).join(' '),'excerpt');
+    passage.dir='auto';
+    block.append(passage);
+    if (rows.length===1) {
+      addInfo(block,'Word',first.position);
+      addInfo(block,'Lemma',first.lemma);
+      addInfo(block,'Grammar',first.grammar);
+      addInfo(block,'Source tag',first.morph);
+      block.append(verifyButton(first));
+    } else {
+      block.append(el('small','Displayed words '+first.position+'–'+rows.at(-1).position+' · Select a word in Word study for its individual record.'));
+    }
+    block.append(rawDetails(rows.length===1?first:{url:first.url}));
+  }
+  const note=el('small',[src.edition,src.attribution,src.license].filter(Boolean).join(' · ').replace(/\s+https?:\/\/\S+/g,''),'credit');
+  block.append(note);
+  return block;
+}
+function citation(title,rows) {
+  const d=el('details',null,'reference');
+  const summary=el('summary',title);
+  d.append(summary);
+  d.addEventListener('toggle',()=>{
+    if (d.open && d.children.length===1) d.append(entryContent(rows));
+  });
+  return d;
+}
+function credit(rows) {
+  const first=rows[0];
+  const key=first.citation && first.text!==undefined ? first.citation : first.source;
+  if (used.has(key)) return used.get(key);
   const number=used.size+1;
-  used.set(id,number);
+  used.set(key,number);
   const row=el('article');
-  row.append(citation('['+number+'] '+source.title,url||source.url));
-  row.append(el('small',[source.edition,source.attribution,source.license].filter(Boolean).join(' · ')));
+  const label=first.text!==undefined?dictionaryLabel(first):shortName(first.source)+' · '+reference(first);
+  row.append(citation('['+number+'] '+label,rows));
   $('credits').append(row);
   $('count').textContent=number+' cited';
+  return number;
 }
-function locator(entry,label) {
-  const container=el('div');
-  const link=citation(label,entry.url);
-  link.className='locator';
-  container.append(link,el('code',entry.citation,'record'));
-  return container;
+function lexEntries(target,rows) {
+  for (const row of rows) {
+    const number=credit([row]);
+    target.append(citation('['+number+'] '+dictionaryLabel(row),[row]));
+  }
 }
 $('close').onclick = () => settings(false);
 $('settings').onsubmit = event => {
@@ -317,32 +434,29 @@ function word(t,source) {
     p.append(el('b',name+' '),el('bdi',value));
     body.append(p);
   }
-  body.append(locator(t,[names[t.source]||source.title,t.book+' '+t.chapter+':'+t.verse,'word '+t.position].join(' · ')));
-  const output = el('div');
-  output.setAttribute('aria-live','polite');
-  function action(label,name,args) {
-    const b = el('button',label);
-    b.type = 'button';
-    b.onclick = async () => {
-      output.textContent = 'Checking…';
+  body.append(citation(shortName(t.source)+' · '+reference(t)+' · word '+t.position,[t]));
+  const lex=t.source==='oshb'?'bdb':'abbott-smith';
+  if (t.lemma && profile.enabled?.includes(lex)) {
+    const output=el('div');
+    const lookup=button(shortName(lex),async()=>{
+      lookup.disabled=true;
+      output.textContent='Looking up '+t.lemma+'…';
       try {
-        const r = await request('tools/call',{name,arguments:args});
-        const d = r.structuredContent;
-        if (!d || r.isError) throw Error('Cannot check this record.');
-        output.textContent = d.message || '';
-        for (const e of d.entries || []) {
-          if (!body.isConnected) return;
-          credit(e.source,e.url);
-          output.append(el('p',e.text),locator(e,[names[e.source]||e.edition,e.lemma,e.page?'p. '+e.page:''].filter(Boolean).join(' · ')));
+        const result=unpack(await request('tools/call',{name:'lookup_lexicon',arguments:{lemma:t.lemma,source:lex}}));
+        if (!body.isConnected) return;
+        output.textContent=result.message||'';
+        const entries=result.entries||[];
+        if (entries.length) {
+          lexEntries(output,entries);
+          output.querySelector('details').open=true;
+          lookup.hidden=true;
         }
-      } catch (e) { output.textContent = e.message; }
-    };
-    body.append(b);
+        if (result.next_offset) output.append(el('small','More senses available. Ask for the next page.'));
+      } catch {output.textContent='Lookup unavailable. Please try again.';}
+      finally {lookup.disabled=false;}
+    });
+    body.append(lookup,output);
   }
-  action('Verify','verify_citation',{citation:t.citation});
-  const lex = t.source==='oshb' ? 'bdb' : 'abbott-smith';
-  if (t.lemma && profile.enabled?.includes(lex)) action(lex==='bdb'?'BDB outline':'Abbott-Smith','lookup_lexicon',{lemma:t.lemma,source:lex});
-  body.append(output);
   details.append(summary,body);
   return details;
 }
@@ -364,9 +478,8 @@ function read() {
   for (const [id,tokens] of groups) {
     const source = sources.find(s => s.id === id) || {title:id};
     tokens.sort((a,b) => a.position - b.position);
-    const heading = el('h2');
-    credit(id,tokens[0].url);
-    heading.append(citation((names[id]||source.title)+' ['+used.get(id)+']',tokens[0].url||source.url));
+    const number=credit(tokens);
+    const heading=citation(shortName(id)+' ['+number+']',tokens);
     const text = el('p',tokens.map(t => t.surface).join(' '),'text');
     text.dir = 'auto';
     const list = el('div',null,'words');
@@ -379,7 +492,7 @@ function read() {
 }
 $('verse').onchange=read;
 $('gloss').onchange=()=>{
-  for (const row of document.querySelectorAll('.words summary')) {
+  for (const row of document.querySelectorAll('.words>details>summary')) {
     const gloss=row.querySelector('small'), spelling=row.querySelector('span');
     row.insertBefore($('gloss').checked?gloss:spelling,$('gloss').checked?spelling:gloss);
   }
@@ -387,8 +500,7 @@ $('gloss').onchange=()=>{
 let nextPage;
 $('more').onclick = () => { if (nextPage) call('study_passage',nextPage); };
 function render(result, action, offset) {
-  const d = result?.structuredContent;
-  if (!d || result.isError) throw new Error(d?.message || result?.content?.find(item => item.type === 'text')?.text || 'No study data returned.');
+  const d = unpack(result);
   if (Array.isArray(d.sources)) sources = d.sources;
   if (d.profile) profile = d.profile;
   $('footer').hidden = !sources.length;
@@ -424,6 +536,14 @@ function render(result, action, offset) {
     $('end').value = first.end ?? verses.at(-1).tokens[0].verse;
   }
   read();
+  if (d.entries?.length) {
+    $('change').hidden=false;
+    expand('change','lookup',false);
+    lexEntries($('reading'),d.entries);
+    $('reading').querySelector('details').open=true;
+    statusText(d.next_offset?'More senses available. Ask for the next page.':'');
+    return;
+  }
   const hint=d.message==='Choose a source profile or use all installed texts.' ? '' : d.message;
   statusText(nextPage ? 'Showing the first ' + d.next_offset + ' words. The last verse may be incomplete.' : hint || (verses.length ? '' : action === 'study_passage' ? 'No words found for this passage.' : 'Enter a passage or open Sources to customize your study.'));
 }

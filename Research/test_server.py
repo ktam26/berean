@@ -13,6 +13,10 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                     async def query(name,**args):
                         r=await c.call_tool(name,args)
                         self.assertFalse(r.isError,r.content[0].text[:300])
+                        self.assertNotIn('github.com', str(r.structuredContent))
+                        self.assertNotIn('github.com', str(r.content))
+                        for row in r.structuredContent.get('tokens',[])+r.structuredContent.get('entries',[]):
+                            self.assertTrue(r.meta['rawSources'][row['citation']].startswith('https://'))
                         return r.structuredContent
                     self.assertEqual(len((await c.list_tools()).tools),7)
                     uri=(await c.list_resources()).resources[0].uri

@@ -109,6 +109,10 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
     async def call(self, token, name, **args):
         tool = await self.rpc(token, 'tools/call', dict(name=name, arguments=args))
         self.assertFalse(tool.get('isError'), str(tool.get('content'))[:500])
+        self.assertNotIn('github.com',str(tool['structuredContent']))
+        self.assertNotIn('github.com',str(tool['content']))
+        for row in tool['structuredContent'].get('tokens',[]):
+            self.assertIn(row['citation'],tool['_meta']['rawSources'])
         return tool['structuredContent']
 
     async def exercise(self):
