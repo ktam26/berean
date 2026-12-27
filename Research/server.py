@@ -370,10 +370,13 @@ def evidence_result(data):
             if url:
                 raw[row.get('citation') or row['id']] = url
             payload[group].append(row)
+    metadata={'rawSources':raw}
+    if REMOTE and 'profile' in payload:
+        metadata['profileSlot']=hashlib.sha256(('settings-v1:'+gateway.owner()).encode()).hexdigest()[:24]
     return CallToolResult(
         structuredContent=payload,
         content=[TextContent(type='text',text=json.dumps(payload,ensure_ascii=False))],
-        _meta={'rawSources':raw})
+        _meta=metadata)
 
 
 @mcp._mcp_server.call_tool(validate_input=False)

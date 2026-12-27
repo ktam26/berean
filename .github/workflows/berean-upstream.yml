@@ -1,0 +1,31 @@
+name: Check Emmaus data releases
+on:
+  schedule:
+    - cron: '27 15 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check upstream versions and pinned files without installing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp repos/helioryn/emmaus/releases > "$RUNNER_TEMP/releases.json"
+          python3 - "$RUNNER_TEMP/releases.json" <<'PY'
+          import sys, json, re
+          releases = {r['tag_name']:r for page in json.load(open(sys.argv[1])) for r in page if not r['prerelease'] and not r['draft']}
+          newer = [tag for tag in releases if re.fullmatch(r'packs-v[0-9]+',tag) and int(tag[7:])>3]
+          pins = json.load(open('Research/emmaus-pins.json'))
+          changed = []
+          for name, digest in pins.items():
+              tag = 'packs-v3' if name == 'bible.db' else 'packs-v2'
+              assets = {a['name']:a.get('digest') for a in releases[tag]['assets']}
+              if assets.get(name) != 'sha256:'+digest:
+                  changed.append(name)
+          if newer or changed:
+              sys.exit(f'Review Emmaus releases {newer} and changed assets {changed} before updating.')
+          PY

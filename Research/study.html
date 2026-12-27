@@ -130,6 +130,16 @@ a{text-underline-offset:3px}
   #order{flex-basis:100%}
   #verse{font-size:17px}
 }
+#settings{margin-top:10px;align-items:center}
+#settings>strong,#settings>small,#settings>details{flex:1 0 100%;min-width:0}
+#settings>label{flex:1 1 125px;min-width:0}
+#settings>label select{width:100%}
+#settings summary{cursor:pointer;padding:9px 0}
+#settings summary,#settings strong{color:var(--ink)}
+#extras label{display:flex;flex-direction:row;justify-content:space-between;align-items:center;margin:7px 0;color:var(--ink)}
+#extras select{max-width:100%;font-size:14px}
+#settings button[type=submit]{font-weight:bold}
+#setup,#change{font-size:13px;padding:6px 9px}
 </style>
 </head>
 <body>
@@ -137,7 +147,23 @@ a{text-underline-offset:3px}
 <header>
 <div class="brand"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 5Q7 3 12 7Q17 3 22 5V20Q17 18 12 21Q7 18 2 20Z M12 7V21 M12 1V3 M5 9L9 10 M19 9L15 10"/></svg>Berean</div>
 <button id="change" aria-controls="lookup" aria-expanded="false" hidden>Change passage</button>
+<button id="setup" aria-controls="settings" aria-expanded="false" hidden>Set up</button>
 </header>
+<form id="settings" hidden>
+<strong id="welcome"></strong>
+<small>Start with Scripture and the original languages. Change these choices anytime in Preferences.</small>
+<label>Study focus<select id="preset"><option value="Custom">General study</option><option>Greek exegesis</option><option>Biblical theology</option><option>Sermon preparation</option></select></label>
+<label>Translation<select id="preferred"></select></label>
+<details id="extras"><summary>Optional resources</summary>
+<small>On request means Berean waits for you to ask. Excluded sources stay out of results.</small>
+<div id="collections"></div>
+<details><summary>Individual commentaries</summary><small>Each work also follows the limits you set for Commentary.</small><div id="authors"></div></details>
+</details>
+<details><summary>Texts, lexicons and study tools</summary><div id="choices"></div></details>
+<button type="submit">Save preferences</button>
+<button type="button" id="close">Later</button>
+<button type="button" id="restore" hidden>Restore previous choices</button>
+</form>
 <form id="lookup" hidden>
 <label>Book<input id="book" required maxlength="60" pattern=".*\S.*"></label>
 <label>Chapter<input id="chapter" required type="number" min="1" max="151"></label>
@@ -163,12 +189,7 @@ a{text-underline-offset:3px}
 <div id="references" hidden>
 <div id="credits"></div>
 <button id="customize" aria-controls="settings" aria-expanded="false">Study preferences</button>
-<form id="settings" hidden>
-<label>Study focus <select id="preset"><option>Greek exegesis</option><option>Biblical theology</option><option>Custom</option></select></label>
-<div id="choices"></div>
-<button type="submit">Save sources</button>
-<button type="button" id="close">Close</button>
-</form>
+
 </div>
 </footer>
 </main>
@@ -249,7 +270,7 @@ let current=null;
 async function call(name,args) {
   if (busy || !ready) return;
   busy = true;
-  const controls = document.querySelectorAll('#lookup input,#lookup button,#lookup select,#settings input,#settings select,#settings button,#change,#customize');
+  const controls = document.querySelectorAll('#lookup input,#lookup button,#lookup select,#settings input,#settings select,#settings button,#change,#customize,#setup');
   const previous = current?.data.requested;
   const owner = current;
   controls.forEach(n => n.disabled = true);
@@ -262,7 +283,7 @@ async function call(name,args) {
       const saved=current;
       const {book,chapter,start,end,numbering}=previous;
       const fresh=await request('tools/call',{name:'study_passage',arguments:{book,chapter,start,end,numbering}});
-      if (current===saved && ready) render(fresh);
+      if (current===saved && ready) {render(fresh);if(!$('status').textContent)statusText('Preferences saved.');}
     }
   } catch (error) { if (ready) statusText(error.message); }
   finally {
@@ -276,7 +297,7 @@ function unpack(result) {
   const d=result?.structuredContent;
   if (!d || result.isError) throw Error(result?.content?.[0]?.text || 'Could not load this entry.');
   const raw=result._meta?.rawSources || {};
-  const data={...d};
+  const data={...d,slot:result._meta?.profileSlot};
   for (const key of ['tokens','entries','sources']) {
     if (d[key]) data[key]=d[key].map(r=>({...r,url:raw[r.citation||r.id]||r.url}));
   }
@@ -302,18 +323,47 @@ function rawLink(url) {
   return a;
 }
 let sources = [], profile = {}, verses = [];
-function settings(open) {
+const categories={commentary:'Commentary',guides:'Book and chapter guides',cross_refs:'Cross-references',dictionary:'Bible dictionary',topics:'Topics',plans:'Reading plans'};
+const workName=id=>({'tyndale':'Tyndale Open Study Notes','lightfoot':'John Lightfoot','geneva':'Geneva Bible Notes'}[id]||id.split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' '));
+function optionsFor(group,labels,values,inherit=false){
+  $(group).replaceChildren();
+  for(const [key,name] of Object.entries(labels)){
+    const label=el('label',name),select=el('select');
+    select.dataset.id=key;
+    if(inherit)select.add(new Option('Use group',''));
+    for(const [level,text] of Object.entries({primary:'Primary',secondary:'Secondary',request:'On request',excluded:'Excluded'}))select.add(new Option(text,level));
+    select.value=values?.[key]??(inherit?'':key==='cross_refs'?'primary':'request');
+    label.append(select);
+    $(group).append(label);
+  }
+}
+let backup;
+function settings(open,choice=profile) {
   $('settings').hidden = !open;
   $('customize').setAttribute('aria-expanded',String(open));
+  $('setup').setAttribute('aria-expanded',String(open));
   if (!open) return;
-  $('preset').value = profile.preset || 'Custom';
+  $('welcome').textContent=profile.configured?'Study preferences':'Set up Berean';
+  $('close').textContent=profile.configured?'Cancel':'Later';
+  $('restore').hidden=!backup||choice===backup;
+  for(const fold of $('settings').querySelectorAll('details'))fold.open=false;
+  const core=sources.find(x=>x.id==='emmaus');
+  $('extras').hidden=!core;
+  const editions=core?.translations||[];
+  $('preferred').parentNode.hidden=!editions.length;
+  $('preferred').replaceChildren(...editions.map(id=>new Option(id,id)));
+  $('preferred').value=editions.includes(choice.translation)?choice.translation:profile.translation||editions[0]||'';
+  optionsFor('collections',categories,choice.collections);
+  optionsFor('authors',Object.fromEntries((core?.commentators||[]).map(id=>[id,workName(id)])),choice.commentators,true);
+  if (!open) return;
+  $('preset').value = choice.preset || 'Custom';
   $('choices').replaceChildren();
   for (const s of sources) {
     const row = el('div'), label = el('label'), check = el('select');
     check.dataset.id = s.id;
     for (const [key,title] of Object.entries({primary:'Primary',secondary:'Secondary',request:'On request',excluded:'Excluded'}))
       check.append(new Option(title,key));
-    check.value = profile.enabled?.includes(s.id) ? profile.levels?.[s.id] || 'primary' : 'excluded';
+    check.value = choice.enabled?.includes(s.id) ? choice.levels?.[s.id] || 'primary' : 'excluded';
     label.append(el('span',s.title),check);
     const meta = el('small');
     meta.textContent=[s.edition,s.scope,s.license].filter(Boolean).join(' · ');
@@ -336,8 +386,14 @@ function references(open) {
   if (!open) settings(false);
 }
 $('sources').onclick=()=>references($('references').hidden);
-$('customize').onclick=()=>settings($('settings').hidden);
+$('setup').onclick=()=>{
+  if(current?.data.setup) expand('change','lookup',!$('settings').hidden);
+  settings($('settings').hidden);
+};
+$('restore').onclick=()=>settings(true,backup);
+$('customize').onclick=()=>{settings(true);$('settings').scrollIntoView?.({block:'start'});};
 $('change').onclick=()=>{
+  settings(false);
   expand('change','lookup',$('lookup').hidden);
   if (!$('lookup').hidden) $('book').focus();
 };
@@ -473,13 +529,18 @@ function lexEntries(target,rows) {
     target.append(citation('['+number+'] '+dictionaryLabel(row),[row]));
   }
 }
-$('close').onclick = () => settings(false);
+$('close').onclick = () => {
+  settings(false);
+  if(current?.data.setup)expand('change','lookup',true);
+};
 $('settings').onsubmit = event => {
   event.preventDefault();
   const levels = Object.fromEntries(checks().filter(n=>n.value!=='excluded').map(n=>[n.dataset.id,n.value]));
   const enabled = Object.keys(levels);
   if (!enabled.length) return statusText('Choose at least one source.');
-  call('configure_sources',{preset:$('preset').value,enabled,levels});
+  const readGroup=id=>Object.fromEntries([...$(id).querySelectorAll('select')].filter(x=>x.value).map(x=>[x.dataset.id,x.value]));
+  const extra=$('extras').hidden?{}:{translation:$('preferred').value||undefined,collections:readGroup('collections'),commentators:readGroup('authors')};
+  call('configure_sources',{preset:$('preset').value,enabled,levels,...extra});
 };
 $('book').oninput=()=>{$('numbering-choice').hidden=!/^psalms?$/i.test($('book').value.trim());};
 $('lookup').onsubmit = event => {
@@ -658,7 +719,7 @@ function interlinear(verse,automatic) {
 const researchKinds={
   cross_refs:'Cross-references',commentary:'Commentary',passage:'Bible text',translations:'Available translations',
   search:'Search a translation',dictionary:'Bible dictionary',topics:'Topics',strongs:'Strong’s',occurrences:'KJV occurrences',
-  morphology:'Morphology',plans:'Reading plans'
+  morphology:'Morphology',plans:'Reading plans',chapter_guide:'Chapter guide',book_guide:'Book guide'
 };
 function research(verse) {
   const panel=el('details',null,'fold');
@@ -670,12 +731,20 @@ function research(verse) {
     return control;
   }
   const kind=input('Collection','select');
-  for (const [key,label] of Object.entries(researchKinds)) kind.add(new Option(label,key));
+  const core=sources.find(s=>s.id==='emmaus');
+  for (const [key,label] of Object.entries(researchKinds)){
+    const guide=key.endsWith('_guide');
+    if((guide&&!core?.guides)||profile.collections?.[guide?'guides':key]==='excluded')continue;
+    kind.add(new Option(label,key));
+  }
   const editions=sources.find(s=>s.id==='emmaus')?.translations||[];
   const query=input('Look up','input'), translation=input('Edition',editions.length?'select':'input'), plan=input('Reading plan','select');
   query.maxLength=120;
   for (const id of editions) translation.add(new Option(id,id));
-  translation.value=editions.includes('BSB')?'BSB':editions[0]||'BSB';
+  translation.value=profile.translation||(editions.includes('BSB')?'BSB':editions[0]||'BSB');
+  const author=input('Commentary','select');
+  author.add(new Option('All enabled',''));
+  for(const id of core?.commentators||[])if(profile.commentators?.[id]!=='excluded')author.add(new Option(workName(id),id));
   for (const [id,label] of Object.entries({'bible-year':'Bible in a year','nt-90':'New Testament · 90 days',
     'gospels-60':'Gospels · 60 days','psalms-proverbs-31':'Psalms and Proverbs · 31 days',
     'paul-30':'Paul · 30 days','wisdom-30':'Wisdom literature · 30 days'})) plan.add(new Option(label,id));
@@ -690,6 +759,7 @@ function research(verse) {
     query.placeholder=prompts[k]||'';
     query.value='';
     translation.parentNode.hidden=!['passage','search'].includes(k);
+    author.parentNode.hidden=k!=='commentary';
     plan.parentNode.hidden=k!=='plans';
     output.replaceChildren();
   };
@@ -700,6 +770,9 @@ function research(verse) {
     if (['cross_refs','commentary','passage'].includes(args.kind))
       Object.assign(args,{book:verse.book,chapter:verse.chapter,start:verse.number,end:verse.number});
     if (query.required) args.query=query.value.trim();
+    if (args.kind==='commentary'&&author.value)args.query=author.value;
+    if (args.kind.endsWith('_guide'))args.book=verse.book;
+    if (args.kind==='chapter_guide')args.chapter=verse.chapter;
     if (args.kind==='plans') args.query=plan.value;
     if (!translation.parentNode.hidden) args.translation=translation.value.trim().toUpperCase()||'BSB';
     records(output,'emmaus_study',args);
@@ -793,6 +866,18 @@ function display(study) {
   if (d.profile) profile=d.profile;
   $('footer').hidden=!sources.length;
   references(false);
+  $('setup').hidden=!sources.length||document.documentElement.hasAttribute('data-sample');
+  $('setup').textContent=profile.configured?'Preferences':'Set up';
+  backup=null;
+  if(d.slot)try{
+    const key='berean.preferences.'+d.slot;
+    if(d.saved)localStorage.setItem(key,JSON.stringify(profile));
+    if(!profile.configured){
+      const prior=JSON.parse(localStorage.getItem(key));
+      if(Array.isArray(prior?.enabled))backup=prior;
+    }
+  }catch{}
+  if(d.setup)settings(true);
   $('sources').disabled=!sources.length;
   notes(d);
   const grouped=new Map();
@@ -809,7 +894,8 @@ function display(study) {
   }
   verses=Array.from(grouped.values());
   $('verse').replaceChildren();
-  $('change').hidden=!verses.length && !d.entries?.length;
+  $('change').hidden=!d.setup&&!verses.length && !d.entries?.length;
+  $('change').textContent=d.setup?'Study passage':'Change passage';
   expand('change','lookup',$('change').hidden);
   for (const id of ['verse','previous','next']) $(id).hidden=verses.length<2;
   $('title').hidden=verses.length>1;
@@ -837,7 +923,7 @@ function display(study) {
     statusText(d.next_offset?'More records available. Ask for the next page.':hint);
     return;
   }
-  statusText(hint||(verses.length?'':'Enter a passage or open Sources to customize your study.'));
+  statusText(hint||(verses.length||d.setup?'':'Enter a passage to start studying.'));
 }
 function render(result) {
   const data=unpack(result);

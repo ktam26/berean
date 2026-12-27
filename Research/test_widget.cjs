@@ -251,6 +251,34 @@ async function run(theme){
       console.log(theme,'installed MACULA word annotations OK');
     }
   }
+  const setup={sources:[{id:'emmaus',title:'Emmaus',translations:['BSB','KJV'],guides:true,commentators:['john-gill','lightfoot']}],
+    tokens:[],setup:true,profile:{configured:false,preset:'Custom',enabled:['emmaus'],translation:'BSB'}};
+  render({structuredContent:setup});
+  assert.ok(!$('#settings').hidden&&$('#lookup').hidden&&!$('#extras').open);
+  assert.equal($('#collections [data-id=commentary]').value,'request');
+  $('#close').click();
+  assert.ok($('#settings').hidden);
+  $('#setup').click();
+  $('#preferred').value='KJV';
+  $('#preset').value='Sermon preparation';
+  $('#authors [data-id=lightfoot]').value='excluded';
+  let save;
+  tool=(name,args,reply)=>{
+    save={name,args};
+    reply({structuredContent:{...setup,saved:true,setup:false,profile:{...args,configured:true}}});
+  };
+  $('#settings button[type=submit]').click();
+  await pause();
+  assert.equal(save.name,'configure_sources');
+  assert.equal(save.args.translation,'KJV');
+  assert.equal(save.args.commentators.lightfoot,'excluded');
+  assert.equal(save.args.collections.guides,'request');
+  assert.ok($('#settings').hidden);
+  $('#setup').click();
+  assert.equal($('#preferred').value,'KJV');
+  assert.equal($('#preset').value,'Sermon preparation');
+  assert.equal($('#authors [data-id=lightfoot]').value,'excluded');
+  console.log(theme,'onboarding, skip, save and reopen OK');
   render({structuredContent:{sources:[],tokens:[],message:'Unavailable'}});
   assert.ok(!$('#reading').children.length&&$('#footer').hidden);
   assert.equal($('#status').textContent,'Unavailable');
