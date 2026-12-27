@@ -17,7 +17,7 @@ jobs:
           gh api --paginate --slurp repos/helioryn/emmaus/releases > "$RUNNER_TEMP/releases.json"
           python3 - "$RUNNER_TEMP/releases.json" <<'PY'
           import sys, json, re
-          releases = {r['tag_name']:r for page in json.load(open(sys.argv[1])) for r in page if not r['prerelease'] and not r['draft']}
+          releases = {r['tag_name']:r for page in json.load(open(sys.argv[1])) for r in page if not r['draft']}
           newer = [tag for tag in releases if re.fullmatch(r'packs-v[0-9]+',tag) and int(tag[7:])>3]
           pins = json.load(open('Research/emmaus-pins.json'))
           changed = []
@@ -26,6 +26,9 @@ jobs:
               assets = {a['name']:a.get('digest') for a in releases[tag]['assets']}
               if assets.get(name) != 'sha256:'+digest:
                   changed.append(name)
+          refs = next(a for a in releases['packs-v2']['assets'] if a['name']=='bible.db')
+          if refs['digest'] != 'sha256:f523e924010000d5627a1676c410e670a20fa59e86fbf155356b0ebe43cf12c7':
+              changed.append('packs-v2 cross-reference source')
           if newer or changed:
               sys.exit(f'Review Emmaus releases {newer} and changed assets {changed} before updating.')
           PY

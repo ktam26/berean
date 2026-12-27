@@ -24,20 +24,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Inspect pinned library before indexing
-        working-directory: Research
-        run: |
-          python3 install_emmaus.py "$BEREAN_HOME"
-          python3 - <<'PYTHON'
-          import sqlite3, os, emmaus
-          db = sqlite3.connect(os.environ['BEREAN_HOME']+'/bible.db')
-          for table in ('commentaries','chapter_guides','book_guides','guide_sources','cross_refs'):
-              print(table, db.execute('select count(*) from '+table).fetchone())
-          print(db.execute('select distinct work from commentaries').fetchall())
-          print(db.execute('select id,author from guide_sources').fetchall())
-          print(db.execute('select * from cross_refs where from_book=42 and from_chapter=4 and from_verse=4 limit 16').fetchall())
-          print([r['target'] for r in emmaus.query('cross_refs',book='Luke',chapter=4,start=4)['entries']])
-          PYTHON
       - run: bash Research/cloud.sh
       - name: Rebuild, verify and test the complete installation
         working-directory: Research

@@ -7,3 +7,7 @@ Primary and Secondary guide ChatGPT's ranking. On request limits automatic retri
 The hosted pilot keeps one profile per reader key on the service filesystem. A redeploy can clear the profile and sign-in. Where widget storage is available, a previous save on this device can be restored for review before saving again. No credentials are saved in the widget. Give each reader a distinct key.
 
 The MCP uses the official Emmaus packs-v3 core, with additional translations pinned separately to packs-v2. A scheduled GitHub check compares upstream releases and digests without changing the live library. Keep the pinned data under review separately from the Swift application.
+
+## Cross-reference exception
+
+The packs-v3 importer writes the zero-based destination book index as the starting verse. Its Luke 4:4 rows point to Deuteronomy 8:4 and Matthew 4:39. The installer therefore extracts just the cross-reference table from the checksum-verified packs-v2 asset, retaining original row IDs. Both retrieval and citation verification use that separate index and credit packs-v2. Revisit this exception when upstream fixes the importer and republishes its database. Keep the original Mac build pinned pending a corresponding native fix.

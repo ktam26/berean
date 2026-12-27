@@ -16,6 +16,7 @@ class Setup(unittest.TestCase):
         with closing(sqlite3.connect(self.home/'bible.db')) as db:
             db.executescript(SCHEMA+"""
                 INSERT INTO books VALUES(43,'John','John','John',21);
+                INSERT INTO books VALUES(45,'Romans','Rom','Rom',16);
                 CREATE TABLE chapter_guides(book,chapter,section,position,body,detail,source, PRIMARY KEY(book,chapter,section,position));
                 CREATE TABLE book_guides(book,section,position,body,detail,source, PRIMARY KEY(book,section,position));
                 CREATE TABLE guide_sources(id,title,author,edition,licence,attribution,url);
@@ -67,4 +68,19 @@ class Setup(unittest.TestCase):
         self.assertTrue(server.verify_citation(row['citation'])['verified'])
         server.configure_sources('Custom',self.enabled,collections={'commentary':'excluded'})
         self.assertFalse(server.emmaus_study('commentary',query='tyndale',**args).get('entries'))
+        self.assertFalse(server.verify_citation(row['citation'])['verified'])
+
+    def test_no_unchecked_references(self):
+        args=dict(book='John',chapter=3,start=16)
+        with self.assertRaisesRegex(ValueError,'reference index'):
+            emmaus.query('cross_refs',**args)
+        with closing(sqlite3.connect(self.home/'refs-v2.sqlite')) as db:
+            db.executescript(SCHEMA+"""
+                ALTER TABLE cross_refs ADD COLUMN original_id;
+                UPDATE cross_refs SET original_id=rowid;
+            """)
+        row=server.emmaus_study('cross_refs',**args)['entries'][0]
+        self.assertEqual(row['url'],emmaus.PACKS)
+        self.assertTrue(server.verify_citation(row['citation'])['verified'])
+        server.configure_sources('Custom',self.enabled,collections={'cross_refs':'excluded'})
         self.assertFalse(server.verify_citation(row['citation'])['verified'])

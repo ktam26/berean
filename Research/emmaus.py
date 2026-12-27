@@ -160,8 +160,14 @@ def _edition(db, code):
 
 
 @contextmanager
-def _verses(db, edition):
-    if edition and edition["pack"]:
+def _verses(db, edition, kind):
+    if kind=='cross_refs' and db.execute("SELECT 1 FROM sqlite_master WHERE name='chapter_guides'").fetchone():
+        path=_path().with_name('refs-v2.sqlite')
+        if not path.is_file():
+            raise ValueError("Install the checked Emmaus reference index before using cross-references.")
+        with _open(path) as refs:
+            yield refs
+    elif edition and edition["pack"]:
         with _open(_pack(edition["code"])) as pack:
             yield pack
     else:
@@ -262,6 +268,8 @@ def _record(db, books, revision, kind, r, edition=None):
                  strongs=r["strongs"], morph=r["morph"], grammar=_grammar(db, r["morph"]),
                  attribution="Emmaus KJV Strong’s index")
     elif kind == "cross_refs":
+        if 'original_id' in r.keys():
+            d.update(revision="Emmaus packs-v2",url=PACKS)
         left = ref(r["from_book"], r["from_chapter"], r["from_verse"])
         # Emmaus preserves the final verse number, but drops the final chapter.
         # Cite only the starting verse when the endpoint is ambiguous.
@@ -440,7 +448,7 @@ def query(kind, query="", book="", chapter=0, start=0, end=0, translation="", of
         if kind in ("translations", "plans"):
             total, rows = len(rows), rows[offset:offset+limit]
         else:
-            with _verses(db, edition) as store:
+            with _verses(db, edition, kind) as store:
                 page, total, missing = _rows(store, kind, term, book_id, chapter, start, end,
                                              edition["code"] if edition else "", limit, offset, works)
                 rows = list(page)
@@ -505,7 +513,7 @@ def verify(citation):
                     edition = _edition(db, values[0])
                 fields = "rowid,*" if kind == "cross_refs" else "*"
                 where = " AND ".join(k + "=?" for k in keys.split())
-                with _verses(db, edition) as store:
+                with _verses(db, edition, kind) as store:
                     row = store.execute(f"SELECT {fields} FROM {table} WHERE {where}", values).fetchone()
             if row:
                 card = _record(db, books, revision, kind, row, edition)

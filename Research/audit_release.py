@@ -40,6 +40,9 @@ def audit(complete=False):
         report['missing_interlinear_books']=[r[0] for r in db.execute('select name from books where not exists(select 1 from interlinear where book=books.id)')]
         report['luke_glosses']=db.execute("select count(*) from interlinear where book=42 and chapter=4 and verse<=13 and trim(gloss)!=''").fetchone()[0]
         require(report['luke_glosses']==224,'Incomplete Luke 4 interlinear')
+    refs=emmaus.query('cross_refs',book='Luke',chapter=4,start=4)['entries']
+    require(any(row['target']=='Deuteronomy 8:3' and row['url']==emmaus.PACKS
+                and emmaus.verify(row['citation'])==row for row in refs),'Invalid cross-reference source')
     codes=set(emmaus.status()['translations'])
     report['translations']=sorted(codes)
     with closing(sqlite3.connect((home/'syntax.db').as_uri()+'?mode=ro',uri=True)) as db:
