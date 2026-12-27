@@ -31,8 +31,9 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v5.html"
+URI = "ui://berean/study-v6.html"
 mcp = FastMCP("Berean", instructions=(
+    "For study questions, answer in natural prose with short inline citations beside each claim. Use background research tools without opening the desk or settings. When useful, after the explanation call show_evidence once with up to six distinct citation IDs in order of mention. Use its numbered references alongside the matching claims. Never expose the IDs. Only open_study when the reader asks for the interactive passage or word explorer. "
     "Start with study_passage. Follow next_offset to completion when discussing a range. For English glosses, transliteration and Strong’s, call emmaus_study(kind='interlinear') in its own numbering. Never transfer glosses by position between editions. If STEPBible lacks an interlinear, use syntax_study for separately credited Cherith glosses and say which text is shown. Use study_context for repetitions, grammar landmarks and candidate cross-references, then read both passages. Use compare_readings for edition differences and compare_passages for Greek verbal parallels. Consult syntax_study for attributed clause and participant analysis when available. Use concordance for distributions and grammatical filters. "
     "Cite evidence inline as short plain references matching the Berean panel, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. Readers can open the entry in Berean and choose View raw data for the original file. Omit machine IDs unless requested. "
     "Separate observations from proposed syntax, historical context, literary structure and theological synthesis. Show what a cited lexicon or commentary actually says. Do not call a parallel a quotation on overlap alone. Name the edition, check warnings and verse numbering, cite alternatives, distinguish database verification from interpretation. "
@@ -50,7 +51,7 @@ async def components():
 
 @mcp._mcp_server.read_resource()
 async def read_component(uri):
-    if str(uri) not in (URI, "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
+    if str(uri) not in (URI, "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     return [ReadResourceContents(content=study_view(),mime_type=MIME)]
 
@@ -172,9 +173,9 @@ def select(db,result,where,args,limit=1500,offset=0,explicit=None):
         result.update(next_offset=offset+limit,message='Partial result. Continue at next_offset.')
     return result
 
-@mcp.tool(meta=meta,annotations=read,structured_output=True)
+@mcp.tool(annotations=read,structured_output=True)
 def study_passage(book:str,chapter:int,start:int,end:int|None=None,offset:int=0,sources:list[str]|None=None,numbering:str="hebrew") -> dict[str, Any]:
-    """Show the study panel. Cite edition, reference and word number in plain text, without URLs. Return source-separated original language tokens. English book name and up to 25 verses. Use offset for pagination."""
+    """Research a passage in the background. Cite edition, reference and word number in plain text, without URLs. Return source-separated original language tokens. English book name and up to 25 verses. Use offset for pagination."""
     end=start if end is None else end
     if len(book)>60 or (sources is not None and len(sources)>20) or not (1<=chapter<=151 and 1<=start<=end<=176 and end-start<25 and offset>=0):
         raise ValueError('Invalid chapter, verse range or offset')
@@ -247,7 +248,7 @@ def verify_citation(citation:str) -> dict[str, Any]:
         return r
 
 
-@mcp.tool(meta=meta,annotations=read,structured_output=True)
+@mcp.tool(annotations=read,structured_output=True)
 def lookup_lexicon(lemma:str,source:str="abbott-smith",offset:int=0) -> dict[str,Any]:
     """Look up exact dictionary entries. Use abbott-smith for a Greek headword or bdb for a Hebrew Strong's number. Cite the returned entry and locator."""
     if len(lemma)>128 or offset<0:
@@ -273,7 +274,7 @@ def search_forms(source:str,morph:str="",lemma:str="",near_lemma:str="",distance
         return select(db,result,where,args,40,offset,[source])
 
 
-@mcp.tool(meta=meta,annotations=read,structured_output=True)
+@mcp.tool(annotations=read,structured_output=True)
 def emmaus_study(kind:str,query:str="",book:str="",chapter:int=0,start:int=0,end:int=0,
                  translation:str="",offset:int=0,limit:int=20,requested:bool=True) -> dict[str,Any]:
     """Read Emmaus. Kinds: interlinear (STEPBible, own numbering), passage (preferred or installed translation), chapter_guide (book, chapter), book_guide (book), cross_refs, commentary (optional work ID), translations, search (phrase), dictionary, topics, strongs or occurrences (G/H number), morphology, plans. Set requested=false for automatic lookups. Use next_offset. Quote only the cited edition."""
@@ -353,7 +354,7 @@ def compare_passages(left:dict[str,Any],right:dict[str,Any]) -> dict[str,Any]:
         return r
 
 
-@mcp.tool(meta=meta,annotations=read,structured_output=True)
+@mcp.tool(annotations=read,structured_output=True)
 def syntax_study(book:str,chapter:int,verse:int) -> dict[str,Any]:
     """Read a MACULA verse. Roles describe constituent membership, including inherited roles. Use native source numbering. Hebrew equivalents and domain codes are annotations, not word-for-word alignment."""
     with library() as db:
@@ -365,6 +366,33 @@ def syntax_study(book:str,chapter:int,verse:int) -> dict[str,Any]:
             'MACULA clause groups. Roles can apply to a whole phrase. Greek equivalents are proposed correspondences.'
             if row else 'No indexed syntax for this verse.'))
         return r
+
+
+@mcp.tool(meta=meta,annotations=read,structured_output=True)
+def open_study(book:str,chapter:int,start:int,end:int|None=None,numbering:str="hebrew") -> dict[str,Any]:
+    """Only on explicit request, open the full interactive passage and word explorer."""
+    return study_passage(book,chapter,start,end,numbering=numbering)
+
+
+@mcp.tool(meta=meta,annotations=read,structured_output=True)
+def show_evidence(citations:list[str]) -> dict[str,Any]:
+    """Show one collapsed list of cited entries after a study. Supply 1–6 exact citation IDs from background results in reference order. Never invent IDs."""
+    if not 1<=len(citations)<=6 or any(not c or len(c)>1200 for c in citations):
+        raise ValueError('Provide one to six returned citation IDs.')
+    rows=[]
+    for number,key in enumerate(citations,1):
+        try:
+            result=verify_citation(key)
+        except ValueError:
+            result={}
+        matches=result.get('tokens',[])+result.get('entries',[])
+        row=next((r for r in matches if r.get('citation')==key),None)
+        if not row or not result.get('verified'):
+            rows.append(dict(number=number,unavailable=True))
+        else:
+            rows.append(dict(row,number=number))
+    return dict(compact=True,entries=rows,sources=result.get('sources',[]),
+                message="Use only matched records. Unavailable entries cannot support a claim.")
 
 
 def evidence_result(data):

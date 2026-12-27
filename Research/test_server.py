@@ -16,9 +16,12 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                         self.assertNotIn('github.com', str(r.structuredContent))
                         self.assertNotIn('github.com', str(r.content))
                         for row in r.structuredContent.get('tokens',[])+r.structuredContent.get('entries',[]):
+                            if row.get('unavailable'): continue
                             self.assertTrue(r.meta['rawSources'][row['citation']].startswith('https://'))
                         return r.structuredContent
-                    self.assertEqual(len((await c.list_tools()).tools),13)
+                    catalog=(await c.list_tools()).tools
+                    self.assertEqual({t.name for t in catalog if (t.meta or {}).get('openai/outputTemplate')},
+                                     {'list_sources','configure_sources','show_evidence','open_study'})
                     uri=(await c.list_resources()).resources[0].uri
                     widget=(await c.read_resource(uri)).contents[0]
                     self.assertIn('profile=mcp-app',widget.mimeType)
@@ -33,6 +36,10 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual((noun['book'],noun['chapter'],noun['verse']),('Philippians',2,6))
                     self.assertTrue((await query('verify_citation',citation=noun['citation']))['verified'])
                     self.assertFalse((await query('verify_citation',citation=noun['citation']+'a'))['verified'])
+                    evidence=await query('show_evidence',citations=[noun['citation'],noun['citation']+'x'])
+                    self.assertTrue(evidence['compact'])
+                    self.assertEqual(evidence['entries'][0]['surface'],noun['surface'])
+                    self.assertTrue(evidence['entries'][1]['unavailable'])
                     senses=(await query("lookup_lexicon",lemma="ἁρπαγμός"))["entries"]
                     self.assertTrue(senses)
                     self.assertTrue((await query('verify_citation',citation=senses[0]['citation']))['verified'])

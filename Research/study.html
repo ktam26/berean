@@ -140,10 +140,18 @@ a{text-underline-offset:3px}
 #extras select{max-width:100%;font-size:14px}
 #settings button[type=submit]{font-weight:bold}
 #setup,#change{font-size:13px;padding:6px 9px}
+body.compact{background:transparent}
+body.compact main{padding:0}
+body.compact main>:not(#evidence){display:none!important}
+#evidence{background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:0 14px}
+#evidence>summary{font-size:14px;cursor:pointer;line-height:1.5;padding:12px 0;font-weight:600}
+#evidence article{padding:6px 0}
+#evidence>div{border-top:1px solid var(--rule);padding-bottom:6px}
 </style>
 </head>
 <body>
 <main>
+<details id="evidence" hidden><summary></summary><div></div></details>
 <header>
 <div class="brand"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 5Q7 3 12 7Q17 3 22 5V20Q17 18 12 21Q7 18 2 20Z M12 7V21 M12 1V3 M5 9L9 10 M19 9L15 10"/></svg>Berean</div>
 <button id="change" aria-controls="lookup" aria-expanded="false" hidden>Change passage</button>
@@ -927,6 +935,27 @@ function display(study) {
 }
 function render(result) {
   const data=unpack(result);
+  document.body.classList.toggle('compact',!!data.compact);
+  const fold=$('evidence');
+  fold.hidden=!data.compact;
+  fold.open=false;
+  fold.lastElementChild.replaceChildren();
+  if(data.compact){
+    current={data};
+    sources=data.sources||[];
+    const rows=data.entries||[];
+    fold.firstElementChild.textContent='Berean · Sources ('+rows.length+')';
+    for(const row of rows){
+      const item=el('article'),prefix='['+row.number+'] ';
+      if(row.unavailable)item.append(el('small',prefix+'Unavailable or excluded'));
+      else {
+        const title=row.surface?shortName(row.source)+' · '+reference(row)+' · '+row.surface:dictionaryLabel(row);
+        item.append(citation(prefix+title,[row]));
+      }
+      fold.lastElementChild.append(item);
+    }
+    return;
+  }
   current={data,offset:0,rewind:(data.requested?.offset||data.emmaus_request?.offset||0)>0};
   $('more').hidden=true;
   if ((data.requested || data.emmaus_request?.kind==='interlinear') && (data.next_offset!=null || current.rewind)) {

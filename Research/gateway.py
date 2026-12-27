@@ -38,7 +38,13 @@ def owner():
 
 class Provider:
     def __init__(self,home,base,invites):
-        if not re.fullmatch(r'https://[a-z0-9.-]+',base) or not invites or any(len(x)<32 or not x.isascii() for x in invites):
+        self.email_login=None
+        config=os.environ.get('BEREAN_EMAIL_INVITES')
+        if config is not None:
+            from email_login import EmailLogin
+            self.email_login=EmailLogin(os.environ.get('BEREAN_AUTH_URL',''),base,config,invites)
+            invites=self.email_login.readers
+        if not re.fullmatch(r'https://[a-z0-9.-]+',base) or not invites or (not self.email_login and any(len(x)<32 or not x.isascii() for x in invites)):
             raise ValueError('HTTPS server URL and separate random access keys (32+ characters) required')
         self.base=base
         self.invites=invites
@@ -68,6 +74,8 @@ class Provider:
         data=obj.model_dump(mode='json')
         if kind in ('access','refresh','code'):
             data.pop('code' if kind=='code' else 'token')
+        if self.email_login and kind in ('code','access','refresh'):
+            data['email_login']=True
         if self.store:
             self.store.put(kind,key,data,expiry)
             return
@@ -88,6 +96,8 @@ class Provider:
             data=json.loads(row[0]) if row else None
         if data is not None:
             if kind!='client':
+                if data.pop('email_login',False)!=bool(self.email_login):
+                    return None
                 data['code' if kind=='code' else 'token']=key
                 if data['owner'] not in self.invites.values():
                     return None
@@ -142,6 +152,11 @@ class Provider:
         item=self.pending.get(ticket)
         if not item or item[0]<=now():
             return PlainTextResponse('Expired. Start again in ChatGPT.',400,headers=headers)
+        if self.email_login:
+            user=await self.email_login.handle(request,ticket,self.pending,headers)
+            if not isinstance(user,str):
+                return user
+            return self.complete(ticket,user,headers)
         if request.method=='GET':
             page="""<!doctype html><html lang=en><meta name=viewport content="width=device-width,initial-scale=1"><title>Connect Berean</title>
             <style>body{margin:12vh auto;padding:24px;max-width:460px;background:#F4EFE5;color:#2B241B;font:18px/1.6 Georgia}button,input{display:block;padding:12px;border-radius:6px;border:1px solid #DCD1BF;margin:12px 0;font-size:16px}button{background:#8A5A2B;color:white}</style>
@@ -159,7 +174,11 @@ class Provider:
         if not user:
             self.failed.append(now())
             return PlainTextResponse('Invalid key. Go back and try again.',403,headers=headers)
-        if not self.pending.pop(ticket,None):
+        return self.complete(ticket,user,headers)
+
+    def complete(self,ticket,user,headers):
+        item=self.pending.pop(ticket,None)
+        if not item or item[0]<=now() or user not in self.invites.values():
             return PlainTextResponse('Expired',400)
         _,client,p=item
         value=secrets.token_urlsafe(40)

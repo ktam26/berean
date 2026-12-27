@@ -251,6 +251,13 @@ async function run(theme){
       console.log(theme,'installed MACULA word annotations OK');
     }
   }
+  render({structuredContent:{compact:true,entries:[{number:1,source:'emmaus',title:'Study',locator:'Luke 4:4',body:'Test entry',citation:'example'},{number:2,unavailable:true}]}});
+  assert.ok(!$('#evidence').open&&d.body.classList.contains('compact'));
+  $('#evidence>summary').click();
+  $('#evidence article summary').click();
+  await pause();
+  assert.match($('#evidence').textContent,/Test entry/);
+  assert.match($('#evidence').textContent,/Unavailable/);
   const setup={sources:[{id:'emmaus',title:'Emmaus',translations:['BSB','KJV'],guides:true,commentators:['john-gill','lightfoot']}],
     tokens:[],setup:true,profile:{configured:false,preset:'Custom',enabled:['emmaus'],translation:'BSB'}};
   render({structuredContent:setup});

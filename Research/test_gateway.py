@@ -61,7 +61,7 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await provider.get_client('invalid'))
         return cid
 
-    async def sign_in(self, key):
+    async def sign_in(self, key, email=False):
         verifier, state = secrets.token_urlsafe(48), secrets.token_urlsafe(24)
         challenge = urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip('=')
         start = await self.client.get('/authorize', params={
@@ -73,10 +73,36 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ticket.startswith(BASE + '/connect?ticket='))
         form = await self.client.get(ticket)
         self.assertEqual(form.status_code, 200)
-        self.assertIn('Allow access', form.text)
+        self.assertIn('Send code' if email else 'Allow access', form.text)
         self.assertEqual(form.headers['referrer-policy'], 'same-origin')
         self.assertEqual(form.headers['cache-control'], 'no-store')
-        consent = await self.client.post(ticket, headers={'Origin': BASE}, data={'key': key})
+        if email:
+            from email_login import EmailLogin
+            async def submit(**fields):
+                return await self.client.post(ticket,headers={'Origin':BASE},data=fields)
+            self.assertNotIn('access key',form.text)
+            self.assertEqual((await self.client.post(ticket,data={'email':key})).status_code,403)
+            self.assertNotIn('location',(await submit(key=self.keys[0])).headers)
+            with patch.object(EmailLogin,'post') as send:
+                uninvited=await submit(email='uninvited@example.org')
+                self.assertIn('Check your email',uninvited.text)
+                self.assertNotIn('location',(await submit(otp='123456')).headers)
+                send.assert_not_called()
+                await submit(reset='1')
+                invited=await submit(email=key.upper())
+                self.assertEqual(invited.text,uninvited.text)
+                send.assert_awaited_once_with('/email-otp/send-verification-otp',{'email':key,'type':'sign-in'})
+                send.return_value={}
+                self.assertNotIn('location',(await submit(otp='999999')).headers)
+                send.return_value={'token':'test','user':{'email':'another@example.org','emailVerified':True}}
+                self.assertNotIn('location',(await submit(otp='111111')).headers)
+                send.return_value={'token':'test','user':{'email':key,'emailVerified':False}}
+                self.assertNotIn('location',(await submit(otp='111111')).headers)
+                send.return_value={'token':'test','user':{'email':key,'emailVerified':True}}
+                consent=await submit(otp='123456')
+                self.assertEqual((await submit(otp='123456')).status_code,400)
+        else:
+            consent = await self.client.post(ticket, headers={'Origin': BASE}, data={'key': key})
         self.assertEqual(consent.status_code, 303, consent.text)
         redirect = consent.headers['location']
         self.assertTrue(redirect.startswith(CALLBACK + '?'))
@@ -224,3 +250,26 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(first,(await self.call(signed_in,'list_sources'))['profile'])
                 self.assertFalse(list(Path(home).glob('*.json')))
                 self.assertFalse((Path(home)/'oauth.sqlite').exists())
+
+    async def test_email_migration(self):
+        self.keys=[secrets.token_urlsafe(36)]
+        secret=secrets.token_urlsafe(36)
+        with tempfile.TemporaryDirectory() as home:
+            with pilot(home,self.keys,registration=secret) as app:
+                async with app.router.lifespan_context(app), httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=app),base_url=BASE) as self.client:
+                    self.client_id=await self.register()
+                    old=await self.sign_in(self.keys[0])
+                    await self.call(old,'configure_sources',preset='Greek exegesis',enabled=['morphgnt'])
+            conf={'BEREAN_EMAIL_INVITES':'{"reader@example.org":"legacy","guest@example.org":"reader-0002"}',
+                  'BEREAN_AUTH_URL':'https://ep-example.neonauth.c-5.us-west-2.aws.neon.tech/neondb/auth'}
+            with patch.dict(os.environ,conf),pilot(home,self.keys,registration=secret) as app:
+                async with app.router.lifespan_context(app), httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=app),base_url=BASE) as self.client:
+                    self.assertEqual((await self.client.post('/mcp',headers={
+                        'Authorization':'Bearer '+old['access_token']},json={})).status_code,401)
+                    self.client_id=await self.register()
+                    token=await self.sign_in('reader@example.org',email=True)
+                    self.assertEqual((await self.call(token,'list_sources'))['profile']['preset'],'Greek exegesis')
+                    other=await self.sign_in('guest@example.org',email=True)
+                    self.assertFalse((await self.call(other,'list_sources'))['profile']['configured'])
