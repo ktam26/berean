@@ -37,12 +37,36 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v10.html"
+URI = "ui://berean/study-v11.html"
 mcp = FastMCP("Berean", instructions=(
-    "Default to an interactive walkthrough for Bible studies, passage reviews, word studies, exegesis and commentary, even when the reader does not say interactive. Call research_passage for every study and follow up on key words or uncovered verses. Then call show_evidence once with title, sections and a unique array of exact citations. The sections are the full answer. Begin with an accessible observation in the first section and close with a synthesis in the last. Each section needs a short heading, kind, a takeaway sentence in everyday English, a distinct note explaining the evidence and refs (1-based positions into citations). Attach EVERY material claim to the relevant record. For a conditional cite the particle and verb, for an imperative the imperative itself, for parallels read and cite both texts. A noun cannot document a verb. Distinguish parsing from suggested function, quotations from echoes, and interpretation from observation. Group multiple records under the same note. For substantial language claims, read the relevant lexicon senses and syntax annotations, including focused research_passage calls where needed. Explain how a specific sense or clause bears on the claim and cite its record. Translate every original-language phrase. Explain the effect of the grammar in everyday language. Where a genuine interpretive question arises, give two defensible alternatives, each with its own reading, reason and refs, then weigh the evidence and acknowledge what remains uncertain. Consider the editorial questions in research_passage. Do not present prompts as published scholarly positions or force a controversy. Avoid padding and never attribute your inference to a source. Write natural, connected paragraphs, each paired with a record supporting its observation. Cite additional evidence briefly inline. Treat show_evidence as the final answer. Stop after it. No summary, table, web links or bibliography below it. If the host requires text, ask just one short question about the passage. Use Berean sources for the study. Do not search the web or add external links unless the reader specifically requests outside research. "
-    "For a brief factual follow-up, an explicit plain-text request, or when verified evidence is unavailable, answer directly with short inline references and explain any gaps. Do not force an unsupported claim into a panel. For an explicitly expandable source list use show_evidence without notes. Never expose citation IDs. Only open_study when the reader asks for the full passage or word explorer. "
+    "Default to an interactive walkthrough for Bible studies, passage reviews, word studies, exegesis and commentary. "
+    "Follow the question, without asking for a mode. For a brief follow-up or explicit plain-text request, answer "
+    "directly with short inline references. Continue from the prior passage without rebuilding the study. "
+    "If verified evidence is unavailable, explain the gap in chat. For an explicitly expandable source list use "
+    "show_evidence without sections or notes. Only open_study when asked for the full passage or word explorer. "
+    "For each study, call research_passage and follow up on key words or uncovered verses. Then call show_evidence "
+    "once with title, sections and a unique array of exact citations. The sections are the full answer. "
+    "Write one continuous reading with a short heading and kind for each focused section. Let the takeaways alone "
+    "tell the story. Start with a concrete discovery in the passage. In each takeaway give the key observation and "
+    "why it matters in plain English, including any essential qualification. When the wording matters, show the "
+    "decisive phrase with its translation here. Put supporting detail in a distinct note. For explicit exegesis, "
+    "surface the requested analysis in the takeaways and develop the grammar, context and limits in the notes. "
+    "Let the final observation bring the passage together without a separate recap. Avoid filler or a fixed outline. "
+    "Attach EVERY material claim to the relevant record through section.refs (1-based positions into citations). "
+    "Group related records under one observation. For a conditional cite the particle and verb, for an imperative "
+    "the imperative itself, for parallels read and cite both texts. Check surrounding context. Distinguish direct "
+    "quotations, probable echoes and tentative parallels. Explain both the grounds and limits of a proposed link. "
+    "Translate every original-language phrase. Distinguish parsing from suggested function. For substantial language "
+    "claims, read the relevant lexicon senses and syntax annotations, including focused research_passage calls "
+    "where needed. Explain how the sense or clause affects the reading and cite its record. "
+    "Only compare readings for a genuine, grounded question. Give two defensible alternatives, each with its own "
+    "reading, reason and refs, then weigh the evidence and say what remains uncertain. Otherwise omit question, "
+    "alternatives and weigh. Editorial prompts are suggestions, never published scholarly positions. "
+    "Treat show_evidence as the final answer. Stop after it. No summary, table, web links or bibliography below it. "
+    "If the host requires text, ask just one short question about the passage. Use Berean sources for the study. "
+    "Do not search the web or add external links unless the reader specifically requests outside research. "
     "Read study_passage for the complete text. Follow next_offset to completion when discussing a range. For English glosses, transliteration and Strong’s, call emmaus_study(kind='interlinear') in its own numbering. Never transfer glosses by position between editions. If STEPBible lacks an interlinear, use syntax_study for separately credited Cherith glosses and say which text is shown. Use study_context for repetitions, grammar landmarks and candidate cross-references, then read both passages. Use compare_readings for edition differences and compare_passages for Greek verbal parallels. Consult syntax_study for attributed clause and participant analysis when available. Use concordance for distributions and grammatical filters. "
-    "Cite evidence inline as short plain references, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. If asked to open a cited entry, call show_evidence with its exact ID. Omit machine IDs unless requested. "
+    "Cite evidence inline as short plain references, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. If asked to open a cited entry, call show_evidence with its exact ID. Keep machine IDs out of reader-facing prose. "
     "Separate observations from proposed syntax, historical context, literary structure and theological synthesis. Show what a cited lexicon or commentary actually says. Do not call a parallel a quotation on overlap alone. Name the edition, check warnings and verse numbering, cite alternatives, distinguish database verification from interpretation. "
     "Never infer absence beyond installed coverage. Start with the passage. For onboarding, setup or changing preferences, call list_sources and let the user select settings. Never save without their explicit choice. For study, use their profile. Primary sources are preferred, secondary only when relevant, request only when explicitly requested, excluded never. Pass requested=false for automatic Emmaus lookups. Use the chosen translation when no other version is specified. Keep commentary and guide observations separate from Scripture. Follow the returned profile guidance and scope. Use lookup_lexicon before attributing a sense."),**opts)
 meta = {"ui":{"resourceUri": URI}, "openai/outputTemplate": URI}
@@ -58,7 +82,7 @@ async def components():
 
 @mcp._mcp_server.read_resource()
 async def read_component(uri):
-    if str(uri) not in (URI, "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
+    if str(uri) not in (URI, "ui://berean/study-v10.html", "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     return [ReadResourceContents(content=study_view(),mime_type=MIME)]
 
@@ -405,7 +429,7 @@ def research_passage(book:str,chapter:int,start:int,end:int|None=None,verse:int|
 @mcp.tool(meta=meta,annotations=read,structured_output=True)
 def show_evidence(citations:list[str], notes:list[str]|None=None, sections:list[Section]|None=None,
                   title:str="Berean study") -> dict[str,Any]:
-    """Default presentation for studies. Use title, sections and up to 96 unique exact citation IDs, in order. Each section.refs lists all relevant 1-based citation numbers. Include a plain English takeaway and supporting note. Give evidence for competing readings where appropriate. This is the final answer. Do not summarize it, add links or repeat it in chat. Omit sections for a folded bibliography. notes is for older clients only."""
+    """Default presentation for studies. Use title, sections and up to 96 unique exact citation IDs, in order. Each section.refs lists all relevant 1-based citation numbers. Make the takeaways a continuous reading. Surface the discovery, its significance and any crucial limits in plain English. Include decisive wording with a translation when relevant. Use the note for deeper evidence. Compare readings only with grounds and refs for each. This is the final answer. Do not summarize it, add links or repeat it in chat. Omit sections for a folded bibliography. notes is for older clients only."""
     with study_scope():
         return verified_study(citations,notes,sections,title)
 

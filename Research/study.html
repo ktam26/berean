@@ -298,6 +298,26 @@ header{justify-content:flex-start}
 #studyActions small,#studyActions input{flex:1 1 100%;min-width:0}
 #studyActions input{font:14px system-ui;padding:10px;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:8px}
 #studyActions button{min-height:44px}
+.verse-explorer>summary{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:6px 4px;font-weight:600}
+.verse-explorer select{display:block;width:100%;min-height:44px;font-size:16px}
+.verse-explorer .verse-strip{display:flex;flex-wrap:wrap;gap:2px 4px;margin:8px 0}
+.verse-strip button{font:22px/1.45 var(--serif);padding:4px 5px;min-height:44px;min-width:32px;overflow-wrap:anywhere;background:transparent;border:0;color:var(--ink)}
+.verse-strip button:is(:hover,[aria-pressed=true]){background:var(--wash);box-shadow:inset 0 -2px var(--g);color:var(--g)}
+.verse-explorer small[role=status]{display:block;margin:5px 0}
+
+.study-tools{display:flex;gap:0 18px;flex-wrap:wrap;align-items:baseline}
+.study-tools>details{max-width:100%;border:0}
+.study-tools>details[open]{flex-basis:100%;padding-bottom:8px}
+#walkthrough .study-tools>details>summary{display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:5px 0;min-height:44px;font:600 14px/1.4 system-ui,sans-serif;background:transparent}
+.study-tools>details>summary:hover{text-decoration:underline;text-underline-offset:4px}
+.study-tools .alternatives{margin:0;padding:0;border:0}
+.study-tools .source-stack{background:var(--panel);border-radius:10px;padding:4px 10px}
+#walkthrough .inline-word{display:inline;min-height:0;padding:0 1px;background:transparent;border:none;border-radius:2px;color:var(--g);font:inherit;text-decoration:underline dotted;text-underline-offset:4px;unicode-bidi:isolate}
+#walkthrough .inline-word:hover{background:var(--wash)}
+#walkthrough .study-section>.study-kind{display:none}
+#walkthrough .study-section{padding-block:20px 12px}
+#walkthrough .study-section>.takeaway{font-size:clamp(16px,2.7vw,18px);line-height:1.62;margin-bottom:4px}
+#walkthrough .source-stack .reference>summary:focus{outline:2px solid var(--g)}
 </style>
 </head>
 <body class="waiting">
@@ -1184,8 +1204,110 @@ function studySource(row) {
   source.firstElementChild.append(label);
   return source;
 }
+// Walkthrough citations identify words, not a continuous text. Always fetch
+// the cited edition in its own numbering before offering the whole reading.
+function exploreVerses(section,byNumber) {
+  if (document.documentElement.hasAttribute('data-sample')) return null;
+  const choices=new Map();
+  for (const number of section.refs) {
+    const t=byNumber.get(number);
+    if (!t?.surface || !t.citation || !['morphgnt','oshb','lxx','swete','emmaus'].includes(t.source)) continue;
+    const key=t.source+'|'+reference(t);
+    if (!choices.has(key)) choices.set(key,{first:t,ids:new Set()});
+    choices.get(key).ids.add(t.citation);
+  }
+  if (!choices.size) return null;
+  const panel=el('details',null,'verse-explorer'), select=el('select'), output=el('div');
+  panel.append(el('summary','Explore words'));
+  select.setAttribute('aria-label','Cited verse and edition');
+  for (const [key,{first:t}] of choices) select.append(new Option(reference(t)+' · '+shortName(t.source),key));
+  if (choices.size>1) panel.append(select);
+  panel.append(output);
+  panel.ontoggle=()=>{if (panel.open && !output.childElementCount) load();};
+  select.onchange=load;
+  async function load() {
+    const {first:t,ids}=choices.get(select.value);
+    const status=el('small','Loading '+reference(t)+'…');
+    status.setAttribute('role','status');
+    output.replaceChildren(status);
+    const args={book:t.book,chapter:t.chapter,start:t.verse,end:t.verse};
+    const emmaus=t.source==='emmaus';
+    if (emmaus) Object.assign(args,{kind:'interlinear',limit:80,requested:true});
+    else Object.assign(args,{sources:[t.source],numbering:'source'});
+    const seen=new Set(), tokens=[], warnings=new Set(), owner=current;
+    let offset=0;
+    try {
+      while (status.isConnected && owner===current) {
+        const data=await getData(emmaus?'emmaus_study':'study_passage',{...args,offset});
+        if (!status.isConnected || owner!==current) return;
+        validatePage(data,offset,seen);
+        if (!data.tokens?.length) throw Error(offset?'Missing verse page.':data.message||'This edition is unavailable or excluded.');
+        if (data.tokens.some(row=>row.source!==t.source || reference(row)!==reference(t) || !row.surface))
+          throw Error('The returned words do not match this verse and edition.');
+        for (const warning of data.warnings||[]) warnings.add(warning);
+        tokens.push(...data.tokens);
+        if (data.next_offset!=null) {offset=data.next_offset;continue;}
+        if (![...ids].every(id=>seen.has(id))) throw Error('The cited wording has changed. Reopen the study to refresh its sources.');
+        profile=data.profile||{};
+        tokens.sort((a,b)=>a.position-b.position);
+        const strip=el('div',null,'verse-strip'), analysis=el('div',null,'words');
+        strip.dir=direction(tokens[0]);
+        analysis.setAttribute('aria-live','polite');
+        function inspect(token,control) {
+          for (const b of strip.children) b.setAttribute('aria-pressed',String(b===control));
+          const detail=word(token);
+          detail.open=true;
+          analysis.replaceChildren(detail);
+        }
+        for (const token of tokens) {
+          const b=button(token.surface,()=>inspect(token,b));
+          b.lang=token.language||(direction(token)==='rtl'?'he':'grc');
+          b.setAttribute('aria-label',token.surface+' · '+token.position);
+          strip.append(b);
+        }
+        status.textContent=reference(t)+' · '+shortName(t.source)+' · '+tokens.length+(tokens.length===1?' word':' words')+'. Select a word to inspect it.';
+        output.append(strip,analysis,...Array.from(warnings,w=>el('small',w,'source-note')));
+        const idx=tokens.findIndex(row=>row.citation===t.citation);
+        inspect(tokens[idx],strip.children[idx]);
+        return;
+      }
+    } catch (error) {
+      status.textContent=error.message;
+      if (status.isConnected && owner===current) output.append(button('Retry',load));
+    }
+  }
+  return panel;
+}
+// Match whole words only. A repeated form cannot identify a single position.
+function linkWording(paragraph,records) {
+  const matches=new Map();
+  for(const [row,record] of records) {
+    if(!row.surface || row.unavailable) continue;
+    const key=row.surface.normalize('NFC');
+    matches.set(key,matches.has(key)?null:{row,record});
+  }
+  const parts=paragraph.textContent.split(/([\p{L}\p{M}]+)/u);
+  paragraph.replaceChildren();
+  for(const part of parts) {
+    const hit=matches.get(part.normalize('NFC'));
+    if (!hit || !/[\p{Script=Greek}\p{Script=Hebrew}]/u.test(part)) {
+      paragraph.append(part);
+      continue;
+    }
+    const {row,record}=hit;
+    const trigger=button(part,()=>{
+      for(let parent=record;parent;parent=parent.parentElement)
+        if(parent.tagName==='DETAILS') parent.open=true;
+      record.firstElementChild.focus();
+    },'inline-word');
+    trigger.dir=direction(row);
+    trigger.setAttribute('aria-label',part+' · '+reference(row)+' · word '+row.position);
+    paragraph.append(trigger);
+  }
+}
 function studySection(section,byNumber) {
   const block=el('article',null,'study-section');
+  const tools=el('div',null,'study-tools');
   const getRow=number=>byNumber.get(number)||{number,unavailable:true};
   if (section.kind) block.append(el('span',section.kind,'study-kind'));
   block.append(el('h2',section.title));
@@ -1194,12 +1316,13 @@ function studySection(section,byNumber) {
     const note=el('p',section.note,'study-note');
     if (section.takeaway) {
       const details=el('details',null,'study-details');
-      details.append(el('summary','How the passage supports this reading'),note);
-      block.append(details);
+      details.append(el('summary','Why this reading?'),note);
+      tools.append(details);
     } else block.append(note);
   }
   if (section.question || section.alternatives?.length || section.weigh) {
-    const comparison=el('div',null,'alternatives');
+    const comparison=el('details',null,'alternatives');
+    comparison.append(el('summary','Compare readings'));
     if (section.question || section.alternatives?.length)
       comparison.append(el('h3',section.question||'Compare readings','study-question'));
     for (const option of section.alternatives||[]) {
@@ -1209,7 +1332,7 @@ function studySection(section,byNumber) {
       comparison.append(details);
     }
     if (section.weigh) comparison.append(el('p',section.weigh,'study-weigh'));
-    block.append(comparison);
+    tools.append(comparison);
   }
   if (section.coverage) block.append(el('p',section.coverage,'coverage'));
   const groups=new Map();
@@ -1219,15 +1342,42 @@ function studySection(section,byNumber) {
     if (!groups.has(type)) groups.set(type,[]);
     groups.get(type).push(row);
   }
+  const reader=exploreVerses(section,byNumber);
+  if(reader) tools.append(reader);
+  const records=new Map();
+  const panel=el('details',null,'study-sources');
+  const stack=el('div',null,'source-stack');
   for (const [type,rows] of groups) {
     const group=el('details',null,'evidence-group'), heading=el('summary',type);
-    heading.append(el('small',rows.length+(rows.length===1?' citation':' citations')));
+    heading.append(el('small',String(rows.length)));
     group.append(heading);
-    for (const row of rows) group.append(studySource(row));
-    block.append(group);
+    for (const row of rows) {
+      const record=studySource(row);
+      records.set(row,record);
+      group.append(record);
+    }
+    stack.append(group);
   }
+  if(records.size) {
+    const label=el('summary','Sources');
+    label.append(el('small',records.size+(records.size===1?' record':' records')));
+    label.title='Cited records in this section';
+    panel.append(label,stack);
+    panel.addEventListener('toggle',()=>{
+      if(!panel.open || groups.size!==1) return;
+      stack.firstElementChild.open=true;
+      if(records.size===1) {
+        const single=stack.querySelector('.reference');
+        if(single) single.open=true;
+      }
+    });
+    tools.append(panel);
+  }
+  block.append(tools);
+  for(const p of block.querySelectorAll('.takeaway,.study-note,.study-weigh')) linkWording(p,records);
   return block;
 }
+
 function studyActions(box,data){
   const hint=el('small','Anyone with the link can read these notes and sources for 7 days. Download a copy to keep it.');
   hint.setAttribute('role','status');

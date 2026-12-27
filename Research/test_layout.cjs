@@ -32,7 +32,7 @@ assert first.get('alternatives'),first
 assert 'takeaway' in first
 settings=server.list_sources()
 settings.pop('coverage',None)
-print(json.dumps(dict(study=pack(study),document=study_export.render_study(study,hosted=True),luke=pack(luke),judges=pack(judges),settings=pack(settings),
+print(json.dumps(dict(verse=pack(server.study_passage('Luke',4,3,sources=['morphgnt'])),study=pack(study),document=study_export.render_study(study,hosted=True),luke=pack(luke),judges=pack(judges),settings=pack(settings),
     guided=pack(server.show_evidence([r['citation'] for r in records],['The Greek text opens here.', 'Compare this parallel.'])),
     sources=pack(server.show_evidence([r['citation'] for r in records])))))
 `],{encoding:'utf8',maxBuffer:5000000}));
@@ -44,12 +44,14 @@ print(json.dumps(dict(study=pack(study),document=study_export.render_study(study
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://study.test/**',route=>route.fulfill({contentType:'text/html',body:'<style>body{margin:0}iframe{display:block;border:0;width:100%;height:900px}</style><iframe></iframe>'}));
   await page.goto('https://study.test/');
-  await page.evaluate(widget=>{
+  await page.evaluate(([widget,verse])=>{
    const frame=document.querySelector('iframe');
    window.deliver=message=>frame.contentWindow.postMessage({jsonrpc:'2.0',...message},'*');
    window.onmessage=({data:m})=>{
     if(m.method==='ui/initialize')deliver({id:m.id,result:{protocolVersion:'2026-01-26',hostContext:{theme:'light'}}});
     if(m.method==='ui/notifications/initialized')window.connected=true;
+    if(m.method==='tools/call'&&m.params.name==='study_passage')
+      return deliver({id:m.id,result:verse});
     if(m.method==='tools/call'&&m.params.name==='share_study'){
       window.sent=m.params.arguments;
       return deliver({id:m.id,result:{structuredContent:{link:'https://study.test/read/'+'a'.repeat(43),expires:1900000000}}});
@@ -57,7 +59,7 @@ print(json.dumps(dict(study=pack(study),document=study_export.render_study(study
     if(m.method==='tools/call')deliver({id:m.id,result:{structuredContent:{tokens:[],entries:[]}}});
    };
    frame.srcdoc=widget;
-  },html);
+  },[html,fixture.verse]);
   await page.waitForFunction(()=>window.connected);
   const frame=page.frames()[1];
   const show=async(key,theme)=>{
@@ -103,10 +105,19 @@ print(json.dumps(dict(study=pack(study),document=study_export.render_study(study
     assert.ok(await first.locator('.alternative').count()>=2);
     assert.equal(await frame.locator('.study-section details[open]').count(),0);
     await check('walkthrough');
+    const explorer=first.locator('.verse-explorer');
+    await explorer.locator('summary').first().press('Enter');
+    await explorer.locator('.verse-strip button').last().click();
+    assert.equal(await explorer.locator('.verse-strip button').count(),17);
+    assert.equal(await explorer.locator('.words strong').first().textContent(),'ἄρτος');
+    await check('greek-reader');
+    await explorer.locator('summary').first().click();
     await first.locator('.study-details > summary').click();
     assert.ok(await first.locator('.study-note').isVisible());
+    await first.locator('.alternatives > summary').click();
     await first.locator('.alternative > summary').first().click();
     await check('competing-readings');
+    await first.locator('.study-sources > summary').click();
     for(const name of ['Syntax','Word studies']){
       const group=first.locator('.evidence-group').filter({hasText:name}).first();
       await group.locator(':scope > summary').click();

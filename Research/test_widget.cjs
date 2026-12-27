@@ -338,6 +338,18 @@ async function run(theme){
   $('.study-section .grammar-help>summary').click();await pause();
   assert.equal($('.study-section .grammar-help dt').textContent,'verb');
   assert.doesNotMatch($('.study-section .grammar-help').textContent,/perfect/i);
+  const linked={...reading,takeaway:'The command εἰπὲ means “tell.”',refs:[1,2]};
+  render(result({...guided,sections:[linked],entries:[greekWord,{...syntax,number:2}]}));
+  assert.ok(!$('.study-tools details[open]'));
+  assert.equal($('.takeaway').textContent,linked.takeaway);
+  $('.takeaway .inline-word').click();await pause();
+  assert.equal($('.study-sources[open] .evidence-group[open] .reference[open] .record').textContent,one.citation);
+  assert.equal(d.activeElement,$('.study-sources .reference>summary'));
+  render(result({...guided,sections:[linked],entries:[greekWord,{...greekWord,number:2,verse:9}]}));
+  assert.ok(!$('.inline-word'));
+  render(result({...guided,sections:[{...linked,refs:[1]}],entries:[greekWord]}));
+  $('.study-sources>summary').click();await pause();await pause();
+  assert.ok($('.study-sources .reference[open] .entry'));
   console.log(theme,'takeaway, alternative readings, citation expansion and grammar help OK');
   const setup={sources:[{id:'emmaus',title:'Emmaus',translations:['BSB','KJV'],guides:true,commentators:['john-gill','lightfoot']}],
     tokens:[],setup:true,profile:{configured:false,preset:'Custom',enabled:['emmaus'],translation:'BSB'}};
