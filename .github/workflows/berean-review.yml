@@ -1,0 +1,34 @@
+name: Berean research review
+on:
+  push:
+    branches: [research/pastor-review]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: berean-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      BEREAN_HOME: ${{ runner.temp }}/edition
+      BEREAN_TEST_CACHE: ${{ runner.temp }}/raw
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bash Research/cloud.sh
+      - name: Rebuild, verify and test the complete installation
+        working-directory: Research
+        run: |
+          export EMMAUS_DB_SOURCE="$BEREAN_HOME/bible.db" BEREAN_TEST_DB="$BEREAN_HOME/library.db"
+          python3 -m unittest discover
+          python3 audit_release.py --complete
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/js" jsdom@27.2.0
+          NODE_PATH="$RUNNER_TEMP/js/node_modules" node test_widget.cjs

@@ -25,7 +25,8 @@ struct BereanResearch: View {
                 Picker("Field", selection: $query.field) {
                     ForEach(BereanQuery.Field.allCases, id: \.self) { Text($0.rawValue) }
                 }.labelsHidden().frame(width: 115)
-                TextField(query.field == .gloss ? "Contains…" : "Exact spelling, including accents", text: $query.term)
+                TextField(query.field == .gloss ? "Contains…" :
+                    (query.field == .lemma ? "Lemma or Hebrew Strong’s number" : "Exact spelling, including accents"), text: $query.term)
                 TextField("Morphology prefix", text: $query.morphology).frame(width: 145)
                 Button("Search") { search() }.keyboardShortcut(.defaultAction)
             }
@@ -42,8 +43,20 @@ struct BereanResearch: View {
                     }
                 }
             }
-            Text("Select a lemma to find its occurrences across books in that edition. Select a reference to read it.")
-                .font(.callout).foregroundStyle(.secondary)
+            if query.field == .lemma && (query.source.isEmpty || query.source == "oshb") {
+                Toggle("Exact Hebrew lemma", isOn: $query.exactLemma)
+                    .help("Match the raw form only. Otherwise H1254 includes prefixes and all lettered entries, and H1254a includes only entry a.")
+            }
+            if query.book == "Psalms" && query.chapter != nil && query.chapter != 151 {
+                Toggle("Use each edition’s own Psalm numbering for this search", isOn: $query.sourceNumbering)
+            }
+            if query.book == "Psalms" || results?.hits.contains(where: { $0.book == "Psalms" }) == true {
+                Text("Results cite original Psalm numbers. Passage navigation uses Hebrew numbering except for LXX 151. Verse alignment is unverified.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                Text("Select a lemma to find its occurrences across books in that edition. Select a reference to read it.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             List {
                 ForEach(results?.hits ?? []) { hit in
                     resultRow(hit).padding(.vertical, 6)
@@ -90,9 +103,9 @@ struct BereanResearch: View {
     private func resultRow(_ hit: BereanQuery.Hit) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 14) {
-                Button(hit.reference) {
+                Button(hit.book == "Psalms" ? hit.source.uppercased() + " · " + hit.reference : hit.reference) {
                     dismiss()
-                    if let onSelect { onSelect(hit) } else { app.open(reference: hit.reference) }
+                    if let onSelect { onSelect(hit) } else { app.open(reference: hit.readingReference) }
                 }.buttonStyle(.link)
                 Text(hit.surface).font(.title2).textSelection(.enabled)
                 if !hit.lemma.isEmpty {

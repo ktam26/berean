@@ -5,7 +5,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations, Resource, CallToolResult, TextContent
 from mcp.server.lowlevel.helper_types import ReadResourceContents
-import corpus, lexicon
+import corpus, lexicon, accuracy, emmaus, research, syntax_data
 from starlette.responses import JSONResponse, FileResponse
 from functools import lru_cache
 LEX={lexicon.SOURCE:lexicon}
@@ -29,11 +29,11 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v3.html"
+URI = "ui://berean/study-v4.html"
 mcp = FastMCP("Berean", instructions=(
-    "Use study_passage for text and search_lemma for exact token matches. "
+    "Start with study_passage. Follow next_offset to completion when discussing a range. For English glosses, transliteration and Strong’s, call emmaus_study(kind='interlinear') in its own numbering. Never transfer glosses by position between editions. Use study_context for repetitions, grammar landmarks and candidate cross-references, then read both passages. Use compare_readings for edition differences and compare_passages for Greek verbal parallels. Consult syntax_study for attributed clause and participant analysis when available. Use concordance for distributions and grammatical filters. "
     "Cite evidence inline as short plain references matching the Berean panel, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. Readers can open the entry in Berean and choose View raw data for the original file. Omit machine IDs unless requested. "
-    "Distinguish published text and tags from your translation, exegesis or theology. "
+    "Separate observations from proposed syntax, historical context, literary structure and theological synthesis. Show what a cited lexicon or commentary actually says. Do not call a parallel a quotation on overlap alone. Name the edition, check warnings and verse numbering, cite alternatives, distinguish database verification from interpretation. "
     "Never infer absence beyond installed coverage. Start with the passage. Source preferences are optional under Sources at the bottom. Call list_sources only for explicit setup or coverage questions. Follow the returned profile guidance and scope. Use lookup_lexicon before attributing a sense."),**opts)
 meta = {"ui":{"resourceUri": URI}, "openai/outputTemplate": URI}
 read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
@@ -48,7 +48,7 @@ async def components():
 
 @mcp._mcp_server.read_resource()
 async def read_component(uri):
-    if str(uri) not in (URI, "ui://berean/study.html", "ui://berean/study-v2.html"):
+    if str(uri) not in (URI, "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     return [ReadResourceContents(content=study_view(),mime_type=MIME)]
 
@@ -82,6 +82,11 @@ def state(db):
     for s in sources:
         s.update(pack.get(s['id'],{}))
     sources.extend(x.status() for x in LEX.values())
+    if (HOME/'syntax.db').is_file():
+        sources.append(syntax_data.status(HOME))
+    core=emmaus.status()
+    if core.get("available"):
+        sources.append(core)
     ids=[r["id"] for r in sources]
     path=profile_path()
     p=json.loads(path.read_text()) if path.exists() else dict(configured=False,preset="Custom",enabled=ids)
@@ -137,8 +142,9 @@ def select(db,result,where,args,limit=1500,offset=0,explicit=None):
         key=json.dumps(d,ensure_ascii=False,sort_keys=True).encode()
         d['citation']='{}|{}|{}|{}|{}|{}'.format(*[d[x] for x in ('source','book','chapter','verse','position')],hashlib.sha256(key).hexdigest()[:20])
         d['gloss_origin']='Editorial study hint' if d['gloss'] else None
-        if d['source']=='morphgnt':
-            d['grammar']=corpus.decode_morph(d['morph'])
+        d['grammar']=accuracy.grammar(d['source'],d['morph'])
+        if d['source']=='oshb':
+            d['strong']=accuracy.strong_id(d['lemma'])
         result['tokens'].append(d)
     if not rows:
         result['message']='No matching text in enabled, installed sources. Check coverage.'
@@ -147,34 +153,40 @@ def select(db,result,where,args,limit=1500,offset=0,explicit=None):
     return result
 
 @mcp.tool(meta=meta,annotations=read,structured_output=True)
-def study_passage(book:str,chapter:int,start:int,end:int|None=None,offset:int=0,sources:list[str]|None=None) -> dict[str, Any]:
+def study_passage(book:str,chapter:int,start:int,end:int|None=None,offset:int=0,sources:list[str]|None=None,numbering:str="hebrew") -> dict[str, Any]:
     """Show the study panel. Cite edition, reference and word number in plain text, without URLs. Return source-separated original language tokens. English book name and up to 25 verses. Use offset for pagination."""
     end=start if end is None else end
-    if len(book)>60 or (sources is not None and len(sources)>20) or not (1<=chapter<=150 and 1<=start<=end<=176 and end-start<25 and offset>=0):
+    if len(book)>60 or (sources is not None and len(sources)>20) or not (1<=chapter<=151 and 1<=start<=end<=176 and end-start<25 and offset>=0):
         raise ValueError('Invalid chapter, verse range or offset')
     with library() as db:
-        result=select(db,state(db),'t.book=? collate nocase AND t.chapter=? AND t.verse between ? and ?',
-                      (book.strip(),chapter,start,end),limit=120,offset=offset,explicit=sources)
-        missing={}
-        for sid in active(result['profile'],sources):
-            if sid in LEX: continue
-            present={r[0] for r in db.execute('select distinct verse from tokens where source=? and book=? collate nocase and chapter=? and verse between ? and ?', (sid,book.strip(),chapter,start,end))}
-            gaps=sorted(set(range(start,end+1))-present)
-            if gaps:
-                missing[sid]=gaps
-        result['missing_verses']=missing
-        result['requested']=dict(book=book,chapter=chapter,start=start,end=end,sources=sources)
+        result=state(db)
+        ids=[sid for sid in active(result['profile'],sources) if sid in research.TEXTS]
+        if numbering not in ('hebrew','source'):
+            raise ValueError('Choose hebrew or source numbering')
+        where,args,metadata=accuracy.passage(db,ids,book.strip(),chapter,start,end,numbering)
+        result=select(db,result,where,args,limit=120,offset=offset,explicit=ids)
+        result.update(metadata)
+        for t in result["tokens"]:
+            for ref in result["references"]:
+                if (ref["source"]==t["source"] and ref["chapter"]==t["chapter"]
+                        and ref["start"]<=t["verse"]<=ref["end"]):
+                    t.update(requested_chapter=chapter,requested_verse=ref["requested_start"]+t["verse"]-ref["start"])
+                    break
+        if book.strip().lower()=="luke" and chapter==4 and any(start<=v<=end for v in [4,8]):
+            result.setdefault('warnings',[]).append('Luke 4:4 and 4:8 differ across editions. Compare SBLGNT and the STEPBible interlinear separately.')
+        result['requested']=dict(book=book,chapter=chapter,start=start,end=end,sources=sources,numbering=numbering,offset=offset)
         return result
 
 @mcp.tool(annotations=read,structured_output=True)
-def search_lemma(lemma:str,source:str,morph:str="",offset:int=0) -> dict[str, Any]:
-    """Search an enabled edition by exact lemma and optional exact raw morphology. Counts apply only to installed data."""
+def search_lemma(lemma:str,source:str,morph:str="",offset:int=0,exact:bool=False) -> dict[str, Any]:
+    """Search an enabled edition by lemma and optional exact raw morphology. OSHB includes prefixed forms unless exact=true. Counts apply only to installed data."""
     if not lemma.strip() or len(lemma)>128 or len(morph)>64 or offset<0:
         raise ValueError('Enter a lemma and valid offset')
     with library() as db:
         result=state(db)
-        where='t.source=? AND t.lemma=?'
-        args=[source,unicodedata.normalize('NFC',lemma.strip())]
+        clause,values=accuracy.lemma_filter(db,source,lemma,exact=exact)
+        where='t.source=? AND ('+clause+')'
+        args=[source,*values]
         if morph:
             where+=' AND t.morph=?'
             args.append(morph)
@@ -187,6 +199,16 @@ def verify_citation(citation:str) -> dict[str, Any]:
     """Check a token citation against the enabled edition. A match does not validate a theological conclusion."""
     with library() as db:
         r=state(db)
+        if citation.startswith('macula:'):
+            row=syntax_data.verify(HOME,citation) if 'macula' in r['profile']['enabled'] else None
+            r.update(verified=bool(row),entries=[row] if row else [],message='Record matches.' if row else 'Unverified or excluded.')
+            return r
+        if citation.startswith('emmaus:'):
+            record=emmaus.verify(citation) if 'emmaus' in r['profile']['enabled'] else None
+            key='tokens' if record and record.get('kind')=='interlinear' else 'entries'
+            r.update(verified=bool(record),message='Record matches.' if record else 'Unverified or excluded.')
+            r[key]=[record] if record else []
+            return r
         for sid,lex in LEX.items():
             if citation.startswith(sid+':'):
                 record=lex.verify(citation) if sid in r['profile']['enabled'] else None
@@ -221,19 +243,93 @@ def search_forms(source:str,morph:str="",lemma:str="",near_lemma:str="",distance
     """Find morphology prefixes and exact lemmas, optionally within N words of a second lemma in the same verse. Position is source-specific."""
     if not (morph or lemma) or max(map(len,[lemma,morph,near_lemma]))>128 or not 1<=distance<=25 or offset<0:
         raise ValueError("Provide a morphology prefix or lemma and valid distance")
-    where="t.source=?"
-    args=[source]
-    if morph:
-        where+=" and substr(t.morph,1,length(?))=?"
-        args.extend([morph,morph])
-    if lemma:
-        where+=" and t.lemma=?"
-        args.append(unicodedata.normalize("NFC",lemma))
-    if near_lemma:
-        where+=" and exists (select 1 from tokens n where n.source=t.source and n.book=t.book and n.chapter=t.chapter and n.verse=t.verse and n.position between t.position-? and t.position+? and n.position!=t.position and n.lemma=?)"
-        args.extend([distance,distance,unicodedata.normalize("NFC",near_lemma)])
     with library() as db:
-        return select(db,state(db),where,args,40,offset,[source])
+        result=state(db)
+        if source not in result['profile']['enabled']:
+            return select(db,result,'0',[],40,offset,[])
+        where,args=research.filters(db,source,lemma=lemma,morph=morph,near_lemma=near_lemma,distance=distance)
+        return select(db,result,where,args,40,offset,[source])
+
+
+@mcp.tool(meta=meta,annotations=read,structured_output=True)
+def emmaus_study(kind:str,query:str="",book:str="",chapter:int=0,start:int=0,end:int=0,
+                 translation:str="",offset:int=0,limit:int=20) -> dict[str,Any]:
+    """Read Emmaus. Kinds: interlinear (STEPBible, own numbering), passage (BSB or installed translation), cross_refs, commentary, translations, search (phrase), dictionary, topics, strongs or occurrences (G/H number), morphology, plans. Use next_offset. Quote only the cited edition."""
+    with library() as db:
+        r=state(db)
+        if 'emmaus' not in r['profile']['enabled']:
+            r['message']='Emmaus is not installed or is excluded.'
+            return r
+        r.update(emmaus.query(kind,query=query,book=book,chapter=chapter,start=start,end=end,
+                              translation=translation,offset=offset,limit=limit))
+        r['kind']=kind
+        r['emmaus_request']=dict(kind=kind,query=query,book=book,chapter=chapter,start=start,end=end,translation=translation,offset=offset,limit=limit)
+        return r
+
+
+@mcp.tool(annotations=read,structured_output=True)
+def concordance(source:str,lemma:str="",morph:str="",surface:str="",book:str="",chapter:int=0,
+                features:list[str]|None=None,near_lemma:str="",distance:int=5,direction:str="either",
+                offset:int=0,exact:bool=False) -> dict[str,Any]:
+    """Count and page original words. Combine lemma, surface, raw tag prefix, book, chapter, grammar features (e.g. verb, aorist, indicative), nearby lemma within verse before/after/either. OSHB Strong's numbers include prefixes unless exact. Source numbering."""
+    with library() as db:
+        r=state(db)
+        research.require(r,source)
+        if offset<0: raise ValueError('Invalid offset')
+        where,args=research.filters(db,source,lemma,morph,surface,book,chapter,features,near_lemma,distance,direction,exact)
+        counts=db.execute('select book,count(*) from tokens t where '+where+' group by book order by count(*) desc, book',args)
+        r['distribution']=dict(counts)
+        r['matches']=sum(r['distribution'].values())
+        r['unit']='word records in the installed edition'
+        return select(db,r,where,args,40,offset,[source])
+
+
+@mcp.tool(annotations=read,structured_output=True)
+def study_context(source:str,book:str,chapter:int,start:int,end:int|None=None) -> dict[str,Any]:
+    """Find repetitions and verbal forms, surrounding references and candidate intertexts in up to 25 verses. Uses source numbering. These clues do not establish syntax or intent."""
+    with library() as db:
+        r=state(db)
+        research.require(r,source)
+        r.update(research.context(db,source,book,chapter,start,end if end is not None else start,
+                                  'emmaus' in active(r['profile'])))
+        return r
+
+
+@mcp.tool(annotations=read,structured_output=True)
+def compare_readings(book:str,chapter:int,verse:int,editions:list[str]|None=None) -> dict[str,Any]:
+    """Compare a verse across SBLGNT and Emmaus Greek editions GRK, TR, BYZ. Surface differences are not manuscript evidence. GRK is amalgamated."""
+    with library() as db:
+        r=state(db)
+        research.require(r,'morphgnt')
+        if 'emmaus' not in r['profile']['enabled']:
+            raise ValueError('Emmaus must be enabled')
+        select(db,r,'t.book=? collate nocase and t.chapter=? and t.verse=?',[book.strip(),chapter,verse],250,0,['morphgnt'])
+        r.update(research.readings(r['tokens'],book,chapter,verse,editions))
+        return r
+
+
+@mcp.tool(annotations=read,structured_output=True)
+def compare_passages(left:dict[str,Any],right:dict[str,Any]) -> dict[str,Any]:
+    """Compare repeated words in two passages. Each side requires source, book, chapter, start, optional end. Use morphgnt and lxx for NT/Greek OT. Give source numbering. Shared vocabulary alone does not establish a quotation."""
+    with library() as db:
+        r=state(db)
+        r.update(research.compare(db,r,left,right))
+        return r
+
+
+@mcp.tool(meta=meta,annotations=read,structured_output=True)
+def syntax_study(book:str,chapter:int,verse:int) -> dict[str,Any]:
+    """Read a MACULA verse. Roles describe constituent membership, including inherited roles. Use native source numbering. Hebrew equivalents and domain codes are annotations, not word-for-word alignment."""
+    with library() as db:
+        r=state(db)
+        if 'macula' not in r['profile']['enabled']:
+            raise ValueError('MACULA is not installed or enabled')
+        row=syntax_data.query(HOME,book,chapter,verse)
+        r.update(kind='syntax',entries=[row] if row else [],message=(
+            'MACULA clause groups. Roles can apply to a whole phrase. Greek equivalents are proposed correspondences.'
+            if row else 'No indexed syntax for this verse.'))
+        return r
+
 
 def evidence_result(data):
     """Only the component needs the downloadable source locations."""

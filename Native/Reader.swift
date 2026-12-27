@@ -29,6 +29,13 @@ typealias Word = BereanQuery.Hit
         }
         app.open(reference: "Luke 2:49")
         precondition(app.words.contains { $0.verse == 49 && $0.surface == "πατρός" })
+        if app.catalog["Psalms"]?["lxx"] != nil {
+            app.open(reference: "Psalms 10:1")
+            guard let greek = app.byVerse[1]?["lxx"]?.first else { throw DBError.step("Missing LXX Psalm 9:22") }
+            precondition(greek.reference == "Psalms 9:22")
+            app.resolve(greek.recordID)
+            precondition(app.chapter == 10 && app.selectedVerse == 1 && app.current?.id == greek.id)
+        }
         print("Offline navigation and record lookup passed across", app.books.count, "books")
     }
 }
@@ -66,7 +73,7 @@ struct StudyApp: App {
     var initial: BereanQuery?
     var activeBook: Book? { Book(name: book) }
     var chapterTitle: String { "\(book) \(chapter)" }
-    var selectedVerse: Int? { current?.verse }
+    var selectedVerse: Int? { current?.readingVerse }
     var sources = [String:String]()
     var catalog = [String:[String:[Int]]]()
     var books: [String] { catalog.keys.filter { !chapters($0).isEmpty }.sorted() }
@@ -125,9 +132,9 @@ struct StudyApp: App {
         do {
             let request = BereanQuery(book: book, chapter: chapter, allowed: allowed, limit: -1)
             words = try request.run(path: path).hits
-            byVerse = Dictionary(grouping: words, by: \.verse).mapValues { Dictionary(grouping: $0, by: \.source) }
+            byVerse = Dictionary(grouping: words, by: \.readingVerse).mapValues { Dictionary(grouping: $0, by: \.source) }
             verses = byVerse.keys.sorted()
-            if let word = words.first(where: { id != nil ? $0.id == id : ($0.verse == verse && (lemma == nil || $0.lemma == lemma)) }) ?? words.first {
+            if let word = words.first(where: { id != nil ? $0.id == id : ($0.readingVerse == verse && (lemma == nil || $0.lemma == lemma)) }) ?? words.first {
                 select(word)
             }
         } catch { self.error = error.localizedDescription }
@@ -141,8 +148,7 @@ struct StudyApp: App {
         if allowed.contains(lexicon) && !word.lemma.isEmpty {
             var key = word.lemma.precomposedStringWithCanonicalMapping
             if lexicon == "bdb" {
-                key = String(key.split(separator: "/").last ?? "").replacingOccurrences(of: " ", with: "")
-                if key.hasPrefix("H") { key.removeFirst() }
+                key = BereanQuery.strongID(key) ?? String(key.split(separator: "/").last ?? "")
             }
             dictionary = db?.rows("SELECT text,url,citation,edition,license,attribution FROM lexicon WHERE source=? AND lemma=? ORDER BY rowid", [lexicon, key]) ?? []
         }
@@ -166,7 +172,7 @@ struct StudyApp: App {
             notice = "Unverified. Check the record ID and enabled editions."
             return
         }
-        load(word.book, word.chapter, word.verse, id: word.id)
+        load(word.book, word.readingChapter, word.readingVerse, id: word.id)
         notice = "Record matches this edition."
     }
 
@@ -195,7 +201,7 @@ struct Desk: View {
                     ForEach(app.chapters(app.book), id: \.self) { Text("Ch. \($0)") }
                 }.labelsHidden().frame(width: 85)
                 Picker("Verse", selection: Binding(get: { app.selectedVerse ?? 0 }, set: { v in
-                    if let word = app.words.first(where: { $0.verse == v }) { app.select(word) }
+                    if let word = app.words.first(where: { $0.readingVerse == v }) { app.select(word) }
                 })) {
                     ForEach(app.verses, id: \.self) { Text("v. \($0)") }
                 }.labelsHidden().frame(width: 77)
@@ -233,7 +239,7 @@ struct Desk: View {
         }
         .foregroundStyle(t.ink).background(t.bg).tint(t.accent)
         .sheet(isPresented: $app.searching) { BereanResearch(app: app, allowed: app.allowed, initial: app.initial) { hit in
-            app.load(hit.book, hit.chapter, hit.verse, id: hit.id)
+            app.load(hit.book, hit.readingChapter, hit.readingVerse, id: hit.id)
         } }
     }
 
@@ -242,17 +248,26 @@ struct Desk: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     Text(app.chapterTitle).font(.system(size: 31, weight: .semibold, design: .serif))
+                    if app.book == "Psalms" {
+                        Text(app.chapter == 151 ? "Psalm 151 uses LXX numbering." :
+                            "Navigation uses Hebrew numbering. Each edition shows its own reference. Verse and word alignment is unverified.")
+                            .font(.callout).foregroundStyle(t.secondary)
+                    } else if app.words.contains(where: { $0.source == "lxx" }) && app.words.contains(where: { $0.source == "oshb" }) {
+                        Text("The same verse number can identify different material across editions.")
+                            .font(.callout).foregroundStyle(t.secondary)
+                    }
                     Text("Select a word to inspect its source.").foregroundStyle(t.secondary).padding(.bottom, 10)
                     ForEach(app.verses, id: \.self) { v in
                         HStack(alignment: .top, spacing: 12) {
                             Button(String(v)) {
-                                if let word = app.words.first(where: { $0.verse == v }) { app.select(word) }
+                                if let word = app.words.first(where: { $0.readingVerse == v }) { app.select(word) }
                             }.font(.caption.bold()).foregroundStyle(t.accent).buttonStyle(.plain).frame(width: 27, alignment: .trailing)
                             VStack(alignment: .leading, spacing: 10) {
                                 ForEach(["oshb","lxx","swete","morphgnt"], id: \.self) { source in
                                     if let words = app.byVerse[v]?[source] {
                                         if source != "morphgnt" || v == app.verses.first {
-                                            Text(app.sources[source] ?? source).font(.caption.bold()).foregroundStyle(t.secondary)
+                                            Text((app.sources[source] ?? source) + (app.book == "Psalms" ? " · " + (words.first?.reference ?? "") : ""))
+                                                .font(.caption.bold()).foregroundStyle(t.secondary)
                                         }
                                         Text(line(words)).font(.system(size: size, design: .serif))
                                             .lineSpacing(6).tint(t.ink)

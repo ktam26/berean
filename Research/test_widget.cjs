@@ -4,21 +4,49 @@ const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const {mkdtempSync,readFileSync,rmSync}=require('node:fs');
 const folder=mkdtempSync(require('node:os').tmpdir()+'/berean-review-');
-execFileSync('python3',['examples.py',folder+'/examples.html'],{cwd:__dirname});
-const html=readFileSync(folder+'/examples.html','utf8');
-rmSync(folder,{recursive:true});
+let html;
+try {
+  execFileSync('python3',['examples.py',folder+'/examples.html'],{cwd:__dirname,env:{...process.env,EMMAUS_DB_SOURCE:folder+'/absent.db'}});
+  html=readFileSync(folder+'/examples.html','utf8');
+} finally {rmSync(folder,{recursive:true});}
 const data=JSON.parse(html.split('\nconst data=')[1].split(';\nconst frame=')[0]);
+// Point EMMAUS_DB_SOURCE at an installed core to exercise the actual MCP result schema too.
+const installed=process.env.EMMAUS_DB_SOURCE && JSON.parse(execFileSync('python3',['-c',`
+import json,os,tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as home:
+    os.environ.update(BEREAN_HTTP='0',BEREAN_HOME=home)
+    if os.environ.get('BEREAN_TEST_SYNTAX'):
+        (Path(home)/'syntax.db').symlink_to(Path(os.environ['BEREAN_TEST_SYNTAX']).resolve())
+    import server
+    for lex in server.LEX.values():
+        lex.PACK=Path(home)/(lex.SOURCE+'.sqlite')
+    def pack(response):
+        result=server.evidence_result(response)
+        return dict(structuredContent=result.structuredContent,_meta=result.meta)
+    examples={}
+    for kind in ('interlinear','cross_refs','commentary','passage'):
+        examples[kind]=pack(server.emmaus_study(kind,book='Judges',chapter=6,start=14,end=14,limit=80))
+    examples['strongs']=pack(server.emmaus_study('strongs',query='H6437'))
+    examples['verse']=pack(server.study_passage('Judges',6,14))
+    examples['verify']=pack(server.verify_citation(examples['interlinear']['structuredContent']['tokens'][0]['citation']))
+    if os.environ.get('BEREAN_TEST_SYNTAX'):
+        examples['syntax']=pack(server.syntax_study('Judges',6,14))
+    print(json.dumps(examples))
+`],{cwd:__dirname,maxBuffer:4*1024*1024,encoding:'utf8'}));
 const pause=()=>new Promise(resolve=>setTimeout(resolve,12));
 async function run(theme){
   const dom=new JSDOM(readFileSync(__dirname+'/study.html','utf8'),{runScripts:'outside-only'});
   const w=dom.window,d=w.document,$=selector=>d.querySelector(selector);
   const opened=[];
+  let tool;
   const host={postMessage(m){
     const reply=result=>emit({id:m.id,result});
     if(m.method==='ui/initialize')reply({protocolVersion:'2026-01-26',hostContext:{theme}});
     if(m.method==='ui/open-link'){opened.push(m.params.url);reply({});}
     if(m.method==='tools/call'){
       const a=m.params.arguments;
+      if(tool)return tool(m.params.name,a,reply);
       if(m.params.name==='lookup_lexicon')reply(data.index[a.source+'|'+a.lemma]);
       else reply({structuredContent:{tokens:[{citation:a.citation}],verified:data.verified.includes(a.citation)}});
     }
@@ -71,7 +99,7 @@ async function run(theme){
     assert.equal(opened.length,0);
     assert.ok($('#credits .entry'));
     $('#customize').click();
-    assert.equal(d.querySelectorAll('#choices select').length,6);
+    assert.equal(d.querySelectorAll('#choices select').length,result.structuredContent.sources.length);
     emit({method:'ui/notifications/host-context-changed',params:{theme:theme==='dark'?'light':'dark'}});
     assert.notEqual(d.documentElement.dataset.theme,theme);
     assert.ok(!$('#settings').hidden);
@@ -81,6 +109,148 @@ async function run(theme){
     console.log(theme,name,'OK');
   }
   $('#reading a').click();await pause();assert.equal(opened.length,1);
+
+  const base=data.examples['Luke 2:49'].structuredContent;
+  const [one,two,three]=base.tokens;
+  const result=structuredContent=>({structuredContent});
+  const requested={book:'Luke',chapter:2,start:49,end:51,numbering:'hebrew',sources:['morphgnt']};
+  const first=result({...base,requested,tokens:[one],next_offset:1,missing_verses:{morphgnt:[50]},warnings:['First warning']});
+  const second=result({...base,requested,tokens:[two,{...three,verse:51,requested_verse:51}],warnings:['Second warning']});
+  const calls=[];
+  tool=(name,a,reply)=>{
+    calls.push([name,a]);
+    reply(calls.length===1?{isError:true,content:[{text:'Offline'}]}:second);
+  };
+  render(first);await pause();
+  assert.match($('#status').textContent,/Incomplete passage.*Offline/);
+  assert.ok(!$('#more').hidden);
+  $('#more').click();await pause();
+  assert.equal(calls.length,2);
+  for(const [name,a] of calls){
+    assert.equal(name,'study_passage');
+    assert.deepEqual(JSON.parse(JSON.stringify(a)),{...requested,offset:1});
+  }
+  assert.ok($('#more').hidden);
+  assert.equal(d.querySelectorAll('.words>details').length,2);
+  assert.match($('#notes').textContent,/First warning.*Second warning.*Luke 2:50/);
+  assert.equal($('#verse').options.length,3);
+  $('#next').click();
+  assert.match($('#reading').textContent,/No words.*Luke 2:50/);
+  $('#next').click();
+  assert.equal($('.text').textContent,three.surface);
+  assert.ok($('#next').disabled);
+  // Host notifications can arrive on a later page, even the final page.
+  const cursors=[];
+  tool=(name,a,reply)=>{cursors.push(a.offset);reply(a.offset?second:first)};
+  render(result({...second.structuredContent,requested:{...requested,offset:1}}));await pause();
+  assert.deepEqual(cursors,[0,1]);
+  assert.equal(d.querySelectorAll('.words>details').length,2);
+
+  let release;
+  tool=(name,a,reply)=>{release=reply};
+  render(first);
+  render(data.examples['Judges 6:14']);
+  release(second);await pause();
+  assert.equal($('#title').textContent,'Judges 6:14');
+  tool=(name,a,reply)=>reply(first);
+  render(first);await pause();
+  assert.ok(!$('#more').hidden);
+  assert.equal(d.querySelectorAll('.words>details').length,1);
+
+  const psalm={book:'Psalms',chapter:10,start:1,end:1,numbering:'hebrew'};
+  render(result({...base,requested:psalm,tokens:[{...one,book:'Psalms',chapter:9,verse:22,requested_verse:1,source:'lxx'}]}));
+  assert.equal($('#title').textContent,'Psalms 10:1');
+  assert.match($('#reading summary').textContent,/Psalms 9:22/);
+  render(result({...base,witnesses:['Luke (test reading)']}));
+  tool=(name,a,reply)=>{calls.push([name,a]);reply(result(base))};
+  $('#notes button').click();await pause();
+  assert.equal(calls.at(-1)[1].book,'Luke (test reading)');
+  assert.equal(calls.at(-1)[1].sources[0],'lxx');
+
+  const withEmmaus={...base,profile:{enabled:['morphgnt','emmaus']},
+    sources:[...base.sources,{id:'emmaus',title:'Emmaus',translations:['BSB','KJV']}],tokens:[{...one,gloss:''}]};
+  const token={...one,source:'emmaus',citation:'emmaus:test',translit:'Kai',strongs:'G2532',gloss:'And',edition:'STEPBible TAGNT'};
+  const entry={source:'emmaus',kind:'cross_refs',title:'Reference',locator:'OpenBible.info · test',body:'test evidence',citation:'emmaus:entry',attribution:'source credit'};
+  tool=(name,a,reply)=>{
+    calls.push([name,a]);
+    if(a.kind==='interlinear')return reply(result({tokens:[token],warnings:['Interlinear warning']}));
+    if(a.kind==='strongs')return reply(result({entries:[{...entry,body:'test definition'}]}));
+    reply(result(a.offset?{entries:[{...entry,citation:'emmaus:second',locator:'Second record'}]}:{entries:[entry],next_offset:1}));
+  };
+  render(result(withEmmaus));await pause();
+  assert.equal(calls.at(-1)[1].kind,'interlinear');
+  assert.equal(calls.at(-1)[1].start,49);
+  assert.equal(d.querySelectorAll('#reading section').length,2);
+  assert.match($('#reading section:first-child').textContent,/No gloss/);
+  const interlinear=$('#reading>div>section .words');
+  assert.match(interlinear.textContent,/Kai/);
+  assert.match(interlinear.textContent,/G2532/);
+  assert.match(interlinear.textContent,/And/);
+  assert.match($('#reading').textContent,/Interlinear warning/);
+  interlinear.querySelector('.detail>button').click();await pause();
+  assert.equal(calls.at(-1)[1].query,'G2532');
+  assert.match(interlinear.textContent,/test definition/);
+  $('#research form button').click();await pause();
+  assert.match($('#research').textContent,/test evidence.*source credit/);
+  $('#research form+div>button').click();await pause();
+  assert.match($('#research').textContent,/Second record/);
+  const before=calls.length;
+  render(result({...withEmmaus,profile:{enabled:['emmaus'],levels:{emmaus:'request'}}}));await pause();
+  assert.equal(calls.length,before);
+  $('#reading>div>button').click();await pause();
+  assert.equal(calls.length,before+1);
+  render(result({...withEmmaus,requested:undefined,kind:'interlinear',tokens:[token]}));
+  assert.equal(d.querySelectorAll('section').length,1);
+  assert.match($('#reading').textContent,/G2532/);
+  const args={kind:'interlinear',book:'Luke',chapter:2,start:49,end:49,limit:1,offset:0};
+  tool=(name,a,reply)=>reply(result({emmaus_request:a,tokens:[{...token,position:2,citation:'emmaus:next'}]}));
+  render(result({...withEmmaus,requested:undefined,emmaus_request:args,tokens:[token],next_offset:1}));await pause();
+  assert.equal(d.querySelectorAll('.words>details').length,2);
+  render(result({...withEmmaus,requested:undefined,tokens:[],entries:[entry],emmaus_request:{kind:'cross_refs'}}));await pause();
+  assert.match($('#reading').textContent,/test evidence/);
+  const syntax={...entry,source:'macula',title:'MACULA',locator:'Luke 2:49',citation:'macula:test',body:'syntax fixture',
+    analysis:[{word:1,form:one.surface,group:'example',clauses:[[2,'test clause','']]}]};
+  render(result({...base,requested:undefined,kind:'syntax',entries:[syntax],tokens:[]}));await pause();
+  assert.match($('#reading').textContent,/MACULA.*syntax fixture.*source credit/);
+  assert.match($('#reading').textContent,/test clause/);
+  tool=(name,a,reply)=>reply(result({entries:[syntax],verified:true}));
+  $('#reading .checking button').click();await pause();
+  assert.match($('#reading .checking small').textContent,/Matches/);
+  render(result({...base,profile:{enabled:['macula','morphgnt']}}));
+  tool=(name,a,reply)=>{calls.push([name,a]);reply(result({entries:[syntax]}))};
+  $('#research summary').click();await pause();
+  assert.equal(calls.at(-1)[0],'syntax_study');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[1])),{book:'Luke',chapter:2,verse:49});
+  assert.match($('#research').textContent,/syntax fixture/);
+  console.log(theme,'paging, retry, source numbering, witnesses, Emmaus, syntax OK');
+  if(installed){
+    tool=(name,a,reply)=>reply(name==='verify_citation'?installed.verify:installed[a.kind]);
+    render(installed.verse);await pause();
+    const row=$('#reading>div>section .words>details');
+    assert.match(row.textContent,/H6437/);
+    assert.match(row.textContent,/va\/i.Yi.fen/);
+    row.querySelector('.reference summary').click();await pause();
+    assert.match(row.querySelector('a').textContent,/source release/);
+    row.querySelector('.checking button').click();await pause();
+    assert.match(row.querySelector('.checking small').textContent,/Matches/);
+    row.querySelector('.detail>button').click();await pause();
+    assert.ok(row.textContent.includes(installed.strongs.structuredContent.entries[0].body));
+    for(const kind of ['cross_refs','commentary','passage']){
+      const source=installed[kind].structuredContent.entries[0];
+      render(installed[kind]);await pause();
+      assert.ok($('#reading').textContent.includes(source.locator));
+      assert.equal($('#reading .body').textContent,source.body);
+    }
+    console.log(theme,'installed Emmaus interlinear, verification, Strong’s and study records OK');
+    if(installed.syntax){
+      render(installed.syntax);await pause();
+      const row=installed.syntax.structuredContent.entries[0];
+      assert.equal($('#reading .body').textContent,row.body);
+      assert.equal(d.querySelectorAll('#reading article>.reference>details').length,row.analysis.length);
+      assert.match($('#reading').textContent,/MACULA Hebrew/);
+      console.log(theme,'installed MACULA word annotations OK');
+    }
+  }
   render({structuredContent:{sources:[],tokens:[],message:'Unavailable'}});
   assert.ok(!$('#reading').children.length&&$('#footer').hidden);
   assert.equal($('#status').textContent,'Unavailable');

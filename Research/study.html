@@ -74,7 +74,7 @@ a{text-underline-offset:3px}
 #credits article{padding:10px 0;border-bottom:1px solid var(--rule)}
 #credits small{display:block;margin-top:3px}
 #customize,#change{min-height:38px}
-#more{margin-top:10px}
+#more{margin-bottom:10px}
 #reading section+section{margin-top:18px}
 @media(max-width:480px){.words>details>summary{grid-template-columns:1fr 1fr 12px}.words>details>summary code{display:none}#choices label{font-size:13px}#choices select{font-size:14px}#settings{padding:8px}#lookup label:first-child{flex-basis:100%}}
 .reference>summary,.identifier>summary{display:flex;justify-content:space-between;padding:8px 2px;gap:12px;min-height:40px;text-align:left;letter-spacing:0;font:600 13px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
@@ -98,6 +98,38 @@ a{text-underline-offset:3px}
 .words .detail .reference summary{display:flex}
 .words .detail .reference summary:after{grid-area:auto}
 .words .detail .entry p{margin:6px 0}
+.words>details>summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) 14px}
+.words .parse{font-size:13px;color:var(--mut)}
+.words .parse code{display:block;text-align:left;color:var(--g)}
+.words .absent{font-style:italic}
+.words .detail .info{display:grid;grid-template-columns:minmax(70px,25%) 1fr;gap:6px}
+#verse{flex:1;font:600 19px var(--serif)}
+#controls{justify-content:start}
+#controls button{min-height:40px;min-width:40px;font-size:18px}
+#notes:empty,#research:empty{display:none}
+#notes{margin:10px 0;padding:4px 10px;background:var(--panel);border-left:3px solid var(--g);font-size:13px}
+#notes summary{padding:4px 0;min-height:34px}
+#notes button{margin:3px 6px 3px 0}
+#research{margin-top:12px}
+.tools{align-items:flex-end;padding:4px 0 10px}
+.tools label{display:grid;gap:3px;flex:1 1 100px}
+.tools input,.tools select,.tools button{width:100%;min-height:40px}
+.tools button{width:auto}
+.tools label:first-child{flex:1 1 166px}
+.tools label:nth-child(3){flex:0 1 88px}
+.tools label:nth-child(4){flex:2 1 176px}
+.source-note{display:block;margin:4px 0 8px}
+.entry .body{white-space:pre-wrap}
+.entry .body[dir=rtl]{font:20px/1.7 var(--serif)}
+.entry .excerpt[dir=rtl],.text[dir=rtl]{font-size:25px;line-height:1.8}
+@media(max-width:480px){
+  .words>details>summary{grid-template-columns:1fr 1fr 14px}
+  .words .parse{grid-row:2;grid-column:1/3}
+  .words .parse code{display:inline;margin-left:6px}
+  .words>details>summary:after{grid-area:1/3/3/4}
+  #order{flex-basis:100%}
+  #verse{font-size:17px}
+}
 </style>
 </head>
 <body>
@@ -108,19 +140,24 @@ a{text-underline-offset:3px}
 </header>
 <form id="lookup" hidden>
 <label>Book<input id="book" required maxlength="60" pattern=".*\S.*"></label>
-<label>Chapter<input id="chapter" required type="number" min="1"></label>
-<label>From<input id="start" required type="number" min="1"></label>
-<label>To<input id="end" type="number" min="1"></label>
+<label>Chapter<input id="chapter" required type="number" min="1" max="151"></label>
+<label>From<input id="start" required type="number" min="1" max="176"></label>
+<label>To<input id="end" type="number" min="1" max="176"></label>
+<label id="numbering-choice" hidden>Numbering<select id="numbering"><option value="hebrew">Hebrew</option><option value="source">Per source</option></select></label>
 <button type="submit">Study</button>
 </form>
 <p role="status" id="status">Connecting to Berean…</p>
+<button id="more" hidden>Retry loading remaining words</button>
 <div class="row" id="controls" hidden>
 <h1 id="title"></h1>
+<button id="previous" aria-label="Previous verse">‹</button>
 <select aria-label="Select verse" id="verse"></select>
+<button id="next" aria-label="Next verse">›</button>
 <label id="order"><input type="checkbox" id="gloss">Gloss first</label>
 </div>
+<div id="notes"></div>
 <div id="reading"></div>
-<button id="more" hidden>Load more words</button>
+<div id="research"></div>
 <footer id="footer" hidden>
 <button id="sources" aria-controls="references" aria-expanded="false">Sources <small id="count"></small></button>
 <div id="references" hidden>
@@ -185,6 +222,12 @@ window.addEventListener('message', event => {
     try { render(m.params); } catch (error) { statusText(error.message); }
   } else if (ready && m.method === 'ui/resource-teardown') {
     ready = false;
+    current=null;
+    for (const {timer,reject} of pending.values()) {
+      clearTimeout(timer);
+      reject(new Error('Study closed.'));
+    }
+    pending.clear();
     observer.disconnect();
     send({id:m.id,result:{}});
   } else if (ready && m.method === 'ping') send({id:m.id,result:{}});
@@ -202,18 +245,26 @@ async function connect() {
   send({method:'ui/notifications/initialized',params:{}});
   observer.observe(document.body);
 }
+let current=null;
 async function call(name,args) {
   if (busy || !ready) return;
   busy = true;
-  const controls = document.querySelectorAll('form input,form select,button');
+  const controls = document.querySelectorAll('#lookup input,#lookup button,#lookup select,#settings input,#settings select,#settings button,#change,#customize');
+  const previous = current?.data.requested;
+  const owner = current;
   controls.forEach(n => n.disabled = true);
   statusText(name === 'configure_sources' ? 'Saving sources…' : 'Loading passage…');
   try {
     const result = await request('tools/call',{name,arguments:args});
-    const previous = verses.length && name==='configure_sources' ? {book:$('book').value,chapter:Number($('chapter').value),start:Number($('start').value),end:Number($('end').value)||Number($('start').value)} : null;
-    render(result, name, args.offset);
-    if (previous) render(await request('tools/call',{name:'study_passage',arguments:previous}),'study_passage',0);
-  } catch (error) { statusText(error.message); }
+    if (current!==owner || !ready) return;
+    render(result);
+    if (previous && name==='configure_sources') {
+      const saved=current;
+      const {book,chapter,start,end,numbering}=previous;
+      const fresh=await request('tools/call',{name:'study_passage',arguments:{book,chapter,start,end,numbering}});
+      if (current===saved && ready) render(fresh);
+    }
+  } catch (error) { if (ready) statusText(error.message); }
   finally {
     busy = false;
     controls.forEach(n => n.disabled = false);
@@ -232,7 +283,7 @@ function unpack(result) {
   return data;
 }
 function rawLink(url) {
-  const title='View raw data';
+  const title=String(url).includes('/releases/tag/')?'View source release':'View raw data';
   let parsed;
   try { parsed = new URL(url); } catch { return el('span',title); }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !['github.com','biblehub.com'].includes(parsed.hostname)) return el('span',title);
@@ -265,7 +316,7 @@ function settings(open) {
     check.value = profile.enabled?.includes(s.id) ? profile.levels?.[s.id] || 'primary' : 'excluded';
     label.append(el('span',s.title),check);
     const meta = el('small');
-    meta.textContent=[s.edition,s.license].filter(Boolean).join(' · ');
+    meta.textContent=[s.edition,s.scope,s.license].filter(Boolean).join(' · ');
     row.append(label,meta);
     $('choices').append(row);
   }
@@ -290,11 +341,13 @@ $('change').onclick=()=>{
   expand('change','lookup',$('lookup').hidden);
   if (!$('lookup').hidden) $('book').focus();
 };
-const names={morphgnt:'MorphGNT · SBLGNT',oshb:'OSHB · Hebrew Bible',lxx:'Septuagint · Rahlfs',swete:'Swete · excerpt','abbott-smith':'Abbott-Smith',bdb:'BDB outline'};
+const names={morphgnt:'MorphGNT · SBLGNT',oshb:'OSHB · Hebrew Bible',lxx:'Septuagint · Rahlfs',swete:'Swete · excerpt','abbott-smith':'Abbott-Smith',bdb:'BDB outline',emmaus:'Emmaus · Interlinear'};
 const used=new Map();
 const reference=t=>t.book+' '+t.chapter+':'+t.verse;
 const shortName=id=>names[id]||id;
 function dictionaryLabel(e) {
+  if (e.source==='macula') return [e.title,e.locator].filter(Boolean).join(' · ');
+  if (e.locator) return e.locator;
   return [shortName(e.source), e.lemma, e.page?'p. '+e.page:'',e.sense && e.sense!=='entry outline'?'sense '+String(e.sense).replace(/[.]$/,''):''].filter(Boolean).join(' · ');
 }
 function button(label,handler,cls) {
@@ -319,6 +372,21 @@ function addInfo(parent,label,value) {
   p.append(el('small',label),el('bdi',value));
   parent.append(p);
 }
+function syntaxDetails(items) {
+  const panel=el('details',null,'reference');
+  panel.append(el('summary','Word annotations · '+items.length));
+  for (const item of items) {
+    const row=el('details',null,'reference');
+    row.append(el('summary',[item.word,item.form,item.role].filter(Boolean).join(' · ')));
+    const clauses=(item.clauses||[]).map(([n,rule,type])=>['#'+n,rule,type].filter(Boolean).join(' ')).join(' / ');
+    addInfo(row,'Clauses',clauses);
+    for (const [key,label] of Object.entries({lemma:'Lemma',group:'Group',frame:'Frame',referent:'Referent',
+      subjref:'Subject',SenseNumber:'Sense',greek:'Greek',greekstrong:'Greek ID',lexdomain:'Lexical domain',
+      coredomain:'Core domain',contextualdomain:'Context domain',node:'Node'})) addInfo(row,label,item[key]);
+    panel.append(row);
+  }
+  return panel;
+}
 function verifyButton(row) {
   const message=el('small');
   message.setAttribute('role','status');
@@ -327,7 +395,7 @@ function verifyButton(row) {
     message.textContent='Checking…';
     try {
       const data=unpack(await request('tools/call',{name:'verify_citation',arguments:{citation:row.citation}}));
-      const match=[...data.tokens,...(data.entries||[])].some(x=>x.citation===row.citation);
+      const match=[...(data.tokens||[]),...(data.entries||[])].some(x=>x.citation===row.citation);
       message.textContent=data.verified&&match?(data.sample?'Matched the sample at build time.':'Matches the installed edition.'):'Unverified, changed or excluded.';
     } catch { message.textContent='Unable to verify. Try again.'; }
     finally { verify.disabled=false; }
@@ -339,21 +407,32 @@ function verifyButton(row) {
 function entryContent(rows) {
   const first=rows[0], block=el('div',null,'entry');
   const src=sources.find(s=>s.id===first.source)||first;
-  if (first.text!==undefined) {
-    block.append(el('strong',first.lemma));
+  if (!first.surface) {
+    block.append(el('strong',first.title||first.lemma));
     for (const row of rows) {
       const part=el('article');
-      part.append(el('small',dictionaryLabel(row)),el('p',row.text),verifyButton(row),rawDetails(row));
+      const body=el('p',row.body??row.text,'body');
+      body.dir=row.direction==='rtl'?'rtl':'auto';
+      if (row.language) body.lang=row.language;
+      part.append(el('small',dictionaryLabel(row)),body);
+      if (row.source==='macula' && row.analysis?.length) part.append(syntaxDetails(row.analysis));
+      for (const [label,key] of [['Grammar','grammar'],['Source tag','morph'],['Derivation','derivation'],
+                                  ['Pronunciation','pronunciation'],['KJV usage','kjv_usage']]) addInfo(part,label,row[key]);
+      if (row.citation) part.append(verifyButton(row));
+      part.append(rawDetails(row));
       block.append(part);
     }
   } else {
     block.append(el('strong',reference(first)));
     const passage=el('p',rows.map(r=>r.surface).join(' '),'excerpt');
-    passage.dir='auto';
+    passage.dir=direction(first);
     block.append(passage);
     if (rows.length===1) {
       addInfo(block,'Word',first.position);
       addInfo(block,'Lemma',first.lemma);
+      addInfo(block,'Strong’s',strongs(first));
+      addInfo(block,'Reading',first.translit||first.transliteration);
+      addInfo(block,first.gloss_origin||'Gloss',first.gloss);
       addInfo(block,'Grammar',first.grammar);
       addInfo(block,'Source tag',first.morph);
       block.append(verifyButton(first));
@@ -362,7 +441,7 @@ function entryContent(rows) {
     }
     block.append(rawDetails(rows.length===1?first:{url:first.url}));
   }
-  const note=el('small',[src.edition,src.attribution,src.license].filter(Boolean).join(' · ').replace(/\s+https?:\/\/\S+/g,''),'credit');
+  const note=el('small',[first.edition||src.edition,first.attribution||src.attribution,first.license||src.license].filter(Boolean).join(' · '),'credit');
   block.append(note);
   return block;
 }
@@ -377,12 +456,12 @@ function citation(title,rows) {
 }
 function credit(rows) {
   const first=rows[0];
-  const key=first.citation && first.text!==undefined ? first.citation : first.source;
+  const key=first.surface ? first.source+'|'+reference(first) : first.citation;
   if (used.has(key)) return used.get(key);
   const number=used.size+1;
   used.set(key,number);
   const row=el('article');
-  const label=first.text!==undefined?dictionaryLabel(first):shortName(first.source)+' · '+reference(first);
+  const label=first.surface?shortName(first.source)+' · '+reference(first):dictionaryLabel(first);
   row.append(citation('['+number+'] '+label,rows));
   $('credits').append(row);
   $('count').textContent=number+' cited';
@@ -402,11 +481,12 @@ $('settings').onsubmit = event => {
   if (!enabled.length) return statusText('Choose at least one source.');
   call('configure_sources',{preset:$('preset').value,enabled,levels});
 };
+$('book').oninput=()=>{$('numbering-choice').hidden=!/^psalms?$/i.test($('book').value.trim());};
 $('lookup').onsubmit = event => {
   event.preventDefault();
   const start = Number($('start').value), end = Number($('end').value) || start;
   if (end < start || end - start >= 25) return statusText('Choose 1 to 25 consecutive verses.');
-  call('study_passage',{book:$('book').value.trim(),chapter:Number($('chapter').value),start,end});
+  call('study_passage',{book:$('book').value.trim(),chapter:Number($('chapter').value),start,end,numbering:$('numbering-choice').hidden?'hebrew':$('numbering').value});
 };
 // A reading aid for Greek spelling. Hebrew pointing requires a source-provided reading.
 const greek = new Map([...('αβγδεζηθικλμνξοπρσςτυφχψω')].map((c,i) => [c,'a b g d e z ē th i k l m n x o p r s s t y ph ch ps ō'.split(' ')[i]]));
@@ -418,135 +498,389 @@ function romanize(surface) {
     .replace(/\u0345/gu,'i').replace(/γ(?=[γκξχ])/gu,'n').replace(/ου/gu,'ou')
     .replace(/[α-ω]/gu,c => greek.get(c) || c);
 }
-function word(t,source) {
-  const details = el('details'), summary = el('summary'), spelling = el('span');
-  const surface = el('strong',t.surface);
-  surface.dir = 'auto';
-  spelling.append(surface,el('em',t.transliteration || romanize(t.surface)));
-  const gloss = el('small',t.gloss || '—');
+const strongs=t=>t.strongs||(t.source==='oshb' && /^\d/.test(t.strong)?'H'+t.strong:t.strong)||'';
+const direction=t=>/[\u0590-\u05ff]/u.test(t.surface)?'rtl':'auto';
+const hasEmmaus=()=>profile.enabled?.includes('emmaus') && !document.documentElement.hasAttribute('data-sample');
+const getData=async(name,args)=>unpack(await request('tools/call',{name,arguments:args}));
+
+// Keep results, pagination, and retry local to the lookup that initiated them.
+function records(output,name,args,initial=null) {
+  const rows=el('div'), status=el('p'), more=button('Show more',()=>load(offset));
+  status.setAttribute('role','status');
+  more.hidden=true;
+  output.replaceChildren(rows,status,more);
+  let offset=args.offset||0;
+  async function load(cursor,provided) {
+    if (more.disabled) return;
+    more.disabled=true;
+    status.textContent='Loading…';
+    try {
+      const data=provided||await getData(name,name==='syntax_study'?args:{...args,offset:cursor});
+      if (!rows.isConnected) return;
+      const entries=data.entries||[];
+      lexEntries(rows,entries);
+      if (rows.childElementCount===entries.length && rows.firstChild) rows.firstChild.open=true;
+      const total=Number.isInteger(data.matches)?' of '+data.matches:'';
+      status.textContent=[data.message,...(provided?[]:data.warnings||[]),
+        entries.length?(data.next_offset||total?rows.childElementCount+total+' records shown.':''):'No records returned.'].filter(Boolean).join(' ');
+      offset=data.next_offset;
+      more.hidden=!Number.isInteger(offset)||offset<=cursor||!entries.length;
+      more.textContent='Show more';
+    } catch(error) {
+      status.textContent=error.message;
+      more.hidden=false;
+      more.textContent='Retry';
+    } finally {more.disabled=false;}
+  }
+  load(offset,initial);
+}
+function word(t) {
+  const details=el('details'), summary=el('summary'), spelling=el('span');
+  const surface=el('strong',t.surface);
+  surface.dir=direction(t);
+  const translit=t.translit||t.transliteration;
+  spelling.append(surface,el('em',translit||romanize(t.surface)));
+  const gloss=el('small',t.gloss||'No gloss',t.gloss?'':'absent');
   if ($('gloss').checked) summary.append(gloss,spelling);
   else summary.append(spelling,gloss);
-  summary.append(el('code',t.morph));
-  const body = el('div',null,'detail');
-  for (const [name,value] of [['Lemma',t.lemma],['Morphology',t.morph],['Grammar',t.grammar],['Editorial gloss',t.gloss]]) {
-    if (!value) continue;
-    const p = el('p');
-    p.append(el('b',name+' '),el('bdi',value));
-    body.append(p);
-  }
-  body.append(citation(shortName(t.source)+' · '+reference(t)+' · word '+t.position,[t]));
+  const grammar=t.grammar||(['lxx','swete'].includes(t.source)?t.morph:'');
+  // Keep the full expansion and tag below. Condense only labelled STEPBible fields.
+  const brief=t.source==='emmaus'?grammar.replace(/\s*\(hence [^)]*\)/g,'')
+    .replace(/\b(?:Function|Form|Stem|Tense|Voice|Mood|Person|Gender|Number|Case|Degree)=/g,'')
+    .replace(/\s*;\s*/g,', ').replace(/, \/ /g,' / '):grammar;
+  const parsing=el('span',brief||t.morph||'No parsing','parse');
+  if (strongs(t)) parsing.append(el('code',strongs(t)));
+  summary.append(parsing);
+  const body=el('div',null,'detail');
+  addInfo(body,'Lemma',t.lemma);
+  addInfo(body,'Lemma source',t.lemma_origin);
+  addInfo(body,'Strong’s',strongs(t));
+  addInfo(body,translit?'Transliteration':'Greek spelling aid',translit||romanize(t.surface));
+  addInfo(body,'Grammar',grammar);
+  if (t.morph!==grammar) addInfo(body,'Source tag',t.morph);
+  addInfo(body,t.gloss_origin||'Gloss',t.gloss||'No gloss supplied for this word.');
+  body.append(citation(t.locator||shortName(t.source)+' · '+reference(t)+' · word '+t.position,[t]));
+  const output=el('div');
   const lex=t.source==='oshb'?'bdb':'abbott-smith';
-  if (t.lemma && profile.enabled?.includes(lex)) {
-    const output=el('div');
-    const lookup=button(shortName(lex),async()=>{
-      lookup.disabled=true;
-      output.textContent='Looking up '+t.lemma+'…';
-      try {
-        const result=unpack(await request('tools/call',{name:'lookup_lexicon',arguments:{lemma:t.lemma,source:lex}}));
-        if (!body.isConnected) return;
-        output.textContent=result.message||'';
-        const entries=result.entries||[];
-        if (entries.length) {
-          lexEntries(output,entries);
-          output.querySelector('details').open=true;
-          lookup.hidden=true;
-        }
-        if (result.next_offset) output.append(el('small','More senses available. Ask for the next page.'));
-      } catch {output.textContent='Lookup unavailable. Please try again.';}
-      finally {lookup.disabled=false;}
-    });
-    body.append(lookup,output);
+  if (t.source!=='emmaus' && t.lemma && profile.enabled?.includes(lex))
+    body.append(button(shortName(lex),()=>records(output,'lookup_lexicon',{lemma:t.lemma,source:lex})));
+  if (hasEmmaus() && strongs(t)) {
+    for (const query of new Set(String(strongs(t)).match(/[HG]\d+[a-z]?/gi))) {
+      body.append(button('Strong’s '+query,()=>records(output,'emmaus_study',{kind:'strongs',query})));
+      body.append(button('KJV occurrences',()=>records(output,'emmaus_study',{kind:'occurrences',query})));
+    }
   }
+  body.append(output);
   details.append(summary,body);
   return details;
 }
+function edition(tokens) {
+  const first=tokens[0], id=first.source;
+  tokens.sort((a,b)=>a.position-b.position);
+  const number=credit(tokens);
+  const heading=citation(shortName(id)+' · '+reference(first)+' ['+number+']',tokens);
+  const text=el('p',tokens.map(t=>t.surface).join(' '),'text');
+  text.dir=direction(first);
+  const list=el('div',null,'words');
+  for (const t of tokens) list.append(word(t));
+  const group=el('section'), fold=el('details',null,'fold');
+  fold.append(el('summary','Word study · '+tokens.length+(tokens.length===1?' word':' words')));
+  if (!tokens.some(t=>t.gloss)) fold.append(el('small','No glosses supplied for this reading.','source-note'));
+  fold.append(list);
+  group.append(heading);
+  if (id==='emmaus') group.append(el('small',[first.edition,'Uses its own numbering and word order.'].filter(Boolean).join(' · '),'source-note'));
+  group.append(text,fold);
+  return group;
+}
+function validatePage(page,offset,seen) {
+  const batch=new Set();
+  for (const t of page.tokens||[]) {
+    if (!t.citation || seen.has(t.citation) || batch.has(t.citation)) throw Error('Duplicate or missing word record.');
+    batch.add(t.citation);
+  }
+  if (page.next_offset!=null && (!Number.isInteger(page.next_offset)||page.next_offset<=offset||!batch.size))
+    throw Error('Invalid continuation.');
+  for (const key of batch) seen.add(key);
+}
+function interlinear(verse,automatic) {
+  const slot=el('div'), note=el('p'), show=button('Load Emmaus interlinear',load);
+  note.setAttribute('role','status');
+  slot.append(show,note);
+  $('reading').append(slot);
+  const args={kind:'interlinear',book:verse.book,chapter:verse.chapter,start:verse.number,end:verse.number,limit:80};
+  const tokens=[], seen=new Set(), warnings=new Set();
+  const notice=el('div');
+  slot.append(notice);
+  let offset=0;
+  async function load() {
+    if (show.disabled) return;
+    show.disabled=true;
+    note.textContent='Loading Emmaus interlinear…';
+    try {
+      while (slot.isConnected) {
+        const data=await getData('emmaus_study',{...args,offset});
+        if (!slot.isConnected) return;
+        for (const warning of data.warnings||[]) warnings.add(warning);
+        notice.replaceChildren(...Array.from(warnings,line=>el('small',line,'source-note')));
+        const page=data.tokens||[];
+        if (!page.length && offset) throw Error('Missing interlinear page.');
+        validatePage(data,offset,seen);
+        tokens.push(...page);
+        if (data.next_offset==null) {
+          if (tokens.length) {
+            slot.replaceChildren(edition(tokens),notice);
+            if (tokens.some(t=>t.gloss)) $('order').hidden=false;
+          } else note.textContent=data.message||'No Emmaus interlinear for this verse.';
+          return;
+        }
+        offset=data.next_offset;
+      }
+    } catch(error) {
+      note.textContent=error.message;
+      show.textContent='Retry Emmaus interlinear';
+    } finally {show.disabled=false;}
+  }
+  if (automatic) load();
+}
+const researchKinds={
+  cross_refs:'Cross-references',commentary:'Commentary',passage:'Bible text',translations:'Available translations',
+  search:'Search a translation',dictionary:'Bible dictionary',topics:'Topics',strongs:'Strong’s',occurrences:'KJV occurrences',
+  morphology:'Morphology',plans:'Reading plans'
+};
+function research(verse) {
+  const panel=el('details',null,'fold');
+  const form=el('form',null,'tools'), output=el('div');
+  function input(label,tag) {
+    const field=el('label',label), control=el(tag);
+    field.append(control);
+    form.append(field);
+    return control;
+  }
+  const kind=input('Collection','select');
+  for (const [key,label] of Object.entries(researchKinds)) kind.add(new Option(label,key));
+  const editions=sources.find(s=>s.id==='emmaus')?.translations||[];
+  const query=input('Look up','input'), translation=input('Edition',editions.length?'select':'input'), plan=input('Reading plan','select');
+  query.maxLength=120;
+  for (const id of editions) translation.add(new Option(id,id));
+  translation.value=editions.includes('BSB')?'BSB':editions[0]||'BSB';
+  for (const [id,label] of Object.entries({'bible-year':'Bible in a year','nt-90':'New Testament · 90 days',
+    'gospels-60':'Gospels · 60 days','psalms-proverbs-31':'Psalms and Proverbs · 31 days',
+    'paul-30':'Paul · 30 days','wisdom-30':'Wisdom literature · 30 days'})) plan.add(new Option(label,id));
+  const submit=el('button','Open');
+  submit.type='submit';
+  form.append(submit);
+  kind.onchange=()=>{
+    const k=kind.value;
+    const prompts={search:'Exact phrase',dictionary:'Headword',topics:'Topic',strongs:'H or G number',occurrences:'H or G number',morphology:'Tag or prefix'};
+    query.parentNode.hidden=!prompts[k];
+    query.required=!!prompts[k];
+    query.placeholder=prompts[k]||'';
+    query.value='';
+    translation.parentNode.hidden=!['passage','search'].includes(k);
+    plan.parentNode.hidden=k!=='plans';
+    output.replaceChildren();
+  };
+  kind.onchange();
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const args={kind:kind.value};
+    if (['cross_refs','commentary','passage'].includes(args.kind))
+      Object.assign(args,{book:verse.book,chapter:verse.chapter,start:verse.number,end:verse.number});
+    if (query.required) args.query=query.value.trim();
+    if (args.kind==='plans') args.query=plan.value;
+    if (!translation.parentNode.hidden) args.translation=translation.value.trim().toUpperCase()||'BSB';
+    records(output,'emmaus_study',args);
+  };
+  panel.append(el('summary','Emmaus research · '+verse.label),form,output);
+  $('research').append(panel);
+}
+function verseRanges(numbers) {
+  const ranges=[];
+  for (const n of numbers) {
+    const prior=ranges.at(-1);
+    if (prior && n===prior.end+1) prior.end=n;
+    else ranges.push({start:n,end:n});
+  }
+  return ranges.map(r=>r.start===r.end?r.start:r.start+'–'+r.end).join(', ');
+}
+function notes(data) {
+  const block=$('notes');
+  block.replaceChildren();
+  for (const warning of new Set(data.warnings||[])) block.append(el('p',warning));
+  const r=data.requested;
+  if (!r) return;
+  if (data.witnesses?.length && !document.documentElement.hasAttribute('data-sample')) {
+    const choices=el('div','Alternate readings ');
+    for (const book of data.witnesses)
+      choices.append(button(book,()=>call('study_passage',{book,chapter:r.chapter,start:r.start,end:r.end,sources:['lxx'],numbering:'source'})));
+    block.append(choices);
+  }
+  const gaps=Object.entries(data.missing_verses||{}).filter(([,missing])=>missing.length);
+  if (gaps.length) {
+    const coverage=el('details',null,'reference');
+    coverage.append(el('summary','Missing verses by source · '+gaps.length));
+    for (const [id,missing] of gaps)
+      coverage.append(el('p',shortName(id)+' · '+r.book+' '+r.chapter+':'+verseRanges(missing)));
+    block.append(coverage);
+  }
+}
 function read() {
-  const verse = verses[Number($('verse').value)];
+  const verse=verses[Number($('verse').value)];
   $('reading').replaceChildren();
+  $('research').replaceChildren();
   used.clear();
   $('credits').replaceChildren();
   $('count').textContent=sources.length+' available';
-  $('controls').hidden = !verse;
+  $('controls').hidden=!verse;
   if (!verse) return;
-  $('title').textContent = verse.label;
-  $('order').hidden = !verse.tokens.some(t => t.gloss);
-  const groups = new Map();
+  $('previous').disabled=verse===verses[0];
+  $('next').disabled=verse===verses.at(-1);
+  $('title').textContent=verse.label;
+  $('order').hidden=!verse.tokens.some(t=>t.gloss);
+  const groups=new Map();
   for (const t of verse.tokens) {
-    if (!groups.has(t.source)) groups.set(t.source,[]);
-    groups.get(t.source).push(t);
+    const key=t.source+'|'+reference(t);
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(t);
   }
-  for (const [id,tokens] of groups) {
-    const source = sources.find(s => s.id === id) || {title:id};
-    tokens.sort((a,b) => a.position - b.position);
-    const number=credit(tokens);
-    const heading=citation(shortName(id)+' ['+number+']',tokens);
-    const text = el('p',tokens.map(t => t.surface).join(' '),'text');
-    text.dir = 'auto';
-    const list = el('div',null,'words');
-    for (const t of tokens) list.append(word(t,source));
-    const group=el('section'), fold=el('details',null,'fold');
-    fold.append(el('summary','Word study · '+tokens.length+' words'),list);
-    group.append(heading,text,fold);
-    $('reading').append(group);
+  for (const tokens of groups.values()) $('reading').append(edition(tokens));
+  const r=current.data.requested;
+  if (!groups.size) $('reading').append(el('p',current.incomplete?'Passage still incomplete.':'No words returned by the selected passage sources for '+verse.label+'.'));
+  if (hasEmmaus()) {
+    if (!verse.tokens.some(t=>t.source==='emmaus')) {
+      const auto=r && r.chapter<=150 && (!r.sources||r.sources.includes('emmaus')) && profile.levels?.emmaus!=='request';
+      interlinear(verse,auto);
+    }
+    research(verse);
   }
+  if (profile.enabled?.includes('macula') && !document.documentElement.hasAttribute('data-sample')) {
+    const panel=el('details',null,'fold'), output=el('div');
+    panel.append(el('summary','MACULA syntax · '+verse.label),output);
+    panel.ontoggle=()=>{
+      if (panel.open && !output.childElementCount)
+        records(output,'syntax_study',{book:verse.book,chapter:verse.chapter,verse:verse.number});
+    };
+    $('research').append(panel);
+  }
+  if (r && !document.documentElement.hasAttribute('data-sample'))
+    $('research').append(el('small','Ask in chat about repeated words, literary context or parallels in this passage.','source-note'));
 }
 $('verse').onchange=read;
+$('previous').onclick=()=>{$('verse').selectedIndex--;read();};
+$('next').onclick=()=>{$('verse').selectedIndex++;read();};
 $('gloss').onchange=()=>{
   for (const row of document.querySelectorAll('.words>details>summary')) {
     const gloss=row.querySelector('small'), spelling=row.querySelector('span');
     row.insertBefore($('gloss').checked?gloss:spelling,$('gloss').checked?spelling:gloss);
   }
 };
-let nextPage;
-$('more').onclick = () => { if (nextPage) call('study_passage',nextPage); };
-function render(result, action, offset) {
-  const d = unpack(result);
-  if (Array.isArray(d.sources)) sources = d.sources;
-  if (d.profile) profile = d.profile;
-  $('footer').hidden = !sources.length;
+function display(study) {
+  const d=study.data,r=d.requested;
+  if (Array.isArray(d.sources)) sources=d.sources;
+  if (d.profile) profile=d.profile;
+  $('footer').hidden=!sources.length;
   references(false);
-  $('sources').disabled = !sources.length;
-
-  const r = d.requested;
-  nextPage = r && Number.isInteger(d.next_offset) && d.next_offset > (offset || 0)
-    ? {book:r.book,chapter:r.chapter,start:r.start,end:r.end,sources:r.sources,offset:d.next_offset} : null;
-  $('more').hidden = !nextPage;
-  const retained = offset ? verses.flatMap(v => v.tokens) : [];
-  const selected = offset ? $('verse').value : '0';
-  const grouped = new Map();
-  for (const t of retained.concat(d.tokens || [])) {
-    if (!t || typeof t.surface !== 'string') continue;
-    const label = t.book+' '+t.chapter+':'+t.verse;
-    if (!grouped.has(label)) grouped.set(label,{label,tokens:[]});
-    grouped.get(label).tokens.push(t);
+  $('sources').disabled=!sources.length;
+  notes(d);
+  const grouped=new Map();
+  // Keep requested navigation separate from a source's actual chapter and verse.
+  if (r && r.end-r.start<25) {
+    for (let n=r.start;n<=r.end;n++)
+      grouped.set(n,{label:r.book+' '+r.chapter+':'+n,book:r.book,chapter:r.chapter,number:n,tokens:[]});
   }
-  verses = Array.from(grouped.values());
+  for (const t of d.tokens||[]) {
+    if (!t || typeof t.surface!=='string') continue;
+    const key=r?(t.requested_verse??t.verse):reference(t);
+    if (!grouped.has(key)) grouped.set(key,{label:reference(t),book:t.book,chapter:t.chapter,number:t.verse,tokens:[]});
+    grouped.get(key).tokens.push(t);
+  }
+  verses=Array.from(grouped.values());
   $('verse').replaceChildren();
-  $('change').hidden=!verses.length;
-  expand('change','lookup',!verses.length);
-  $('verse').hidden = verses.length < 2;
-  $('title').hidden = verses.length > 1;
-  verses.forEach((v,i) => $('verse').append(new Option(v.label,i)));
+  $('change').hidden=!verses.length && !d.entries?.length;
+  expand('change','lookup',$('change').hidden);
+  for (const id of ['verse','previous','next']) $(id).hidden=verses.length<2;
+  $('title').hidden=verses.length>1;
+  verses.forEach((v,i)=>$('verse').append(new Option(v.label+(!study.incomplete&&!v.tokens.length?' (no text)':''),i)));
   if (verses.length) {
-    $('verse').value = selected;
-    const first = r || verses[0].tokens[0];
-    $('book').value = first.book;
-    $('chapter').value = first.chapter;
-    $('start').value = first.start ?? first.verse;
-    $('end').value = first.end ?? verses.at(-1).tokens[0].verse;
+    $('verse').value=String(study.selected||0);
+    const first=verses[0];
+    $('book').value=first.book;
+    $('book').oninput();
+    $('numbering').value=r?.numbering||'hebrew';
+    $('chapter').value=first.chapter;
+    $('start').value=first.number;
+    $('end').value=verses.at(-1).number;
   }
   read();
+  const hint=d.message==='Choose a source profile or use all installed texts.'?'':d.message;
   if (d.entries?.length) {
-    $('change').hidden=false;
-    expand('change','lookup',false);
+    if (d.emmaus_request) {
+      records($('reading'),'emmaus_study',d.emmaus_request,d);
+      statusText('');
+      return;
+    }
     lexEntries($('reading'),d.entries);
     $('reading').querySelector('details').open=true;
-    statusText(d.next_offset?'More senses available. Ask for the next page.':'');
+    statusText(d.next_offset?'More records available. Ask for the next page.':hint);
     return;
   }
-  const hint=d.message==='Choose a source profile or use all installed texts.' ? '' : d.message;
-  statusText(nextPage ? 'Showing the first ' + d.next_offset + ' words. The last verse may be incomplete.' : hint || (verses.length ? '' : action === 'study_passage' ? 'No words found for this passage.' : 'Enter a passage or open Sources to customize your study.'));
+  statusText(hint||(verses.length?'':'Enter a passage or open Sources to customize your study.'));
 }
+function render(result) {
+  const data=unpack(result);
+  current={data,offset:0,rewind:(data.requested?.offset||data.emmaus_request?.offset||0)>0};
+  $('more').hidden=true;
+  if ((data.requested || data.emmaus_request?.kind==='interlinear') && (data.next_offset!=null || current.rewind)) {
+    $('controls').hidden=true;
+    $('footer').hidden=true;
+    for (const id of ['notes','reading','research']) $(id).replaceChildren();
+    complete(current);
+  } else display(current);
+}
+// A delayed page can never replace a newer passage. Only accepted pages advance the cursor.
+async function complete(study) {
+  let d=study.data;
+  const r=d.requested||d.emmaus_request;
+  if (study.loading) return;
+  study.loading=true;
+  $('more').hidden=true;
+  study.selected=study.incomplete?$('verse').selectedIndex:0;
+  try {
+    const seen=new Set(study.rewind?[]:d.tokens.map(t=>t.citation));
+    while (study.rewind || d.next_offset!=null) {
+      const offset=study.rewind?0:d.next_offset;
+      if (!Number.isInteger(offset)||(!study.rewind && offset<=study.offset)) throw Error('Invalid continuation.');
+      statusText('Loading '+r.book+' '+r.chapter+':'+r.start+'–'+r.end+' · '+seen.size+' words received…');
+      const page=await getData(d.requested?'study_passage':'emmaus_study',{...r,offset});
+      if (current!==study || !ready) return;
+      const next=page.requested||page.emmaus_request;
+      if (!next || ['book','chapter','start','end','numbering','kind'].some(k=>next[k]!==r[k])
+        || JSON.stringify(next.sources)!==JSON.stringify(r.sources)
+        || !page.tokens?.length || (next.offset!=null && next.offset!==offset))
+        throw Error('The next page did not match this passage.');
+      validatePage(page,offset,seen);
+      if (study.rewind) {
+        study.rewind=false;
+        d=study.data=page;
+        continue;
+      }
+      d.tokens.push(...page.tokens);
+      d.warnings=[...new Set([...(d.warnings||[]),...(page.warnings||[])])];
+      d.next_offset=page.next_offset;
+      d.message=page.message;
+      study.offset=offset;
+    }
+    study.incomplete=false;
+    display(study);
+  } catch(error) {
+    if (current!==study || !ready) return;
+    study.incomplete=true;
+    display(study);
+    statusText('Incomplete passage · '+d.tokens.length+' words loaded. '+error.message);
+    $('more').hidden=false;
+  } finally {study.loading=false;}
+}
+$('more').onclick=()=>complete(current);
 connect().catch(error => statusText(error.message));
 </script>
 </body>

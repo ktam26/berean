@@ -18,7 +18,7 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                         for row in r.structuredContent.get('tokens',[])+r.structuredContent.get('entries',[]):
                             self.assertTrue(r.meta['rawSources'][row['citation']].startswith('https://'))
                         return r.structuredContent
-                    self.assertEqual(len((await c.list_tools()).tools),7)
+                    self.assertEqual(len((await c.list_tools()).tools),13)
                     uri=(await c.list_resources()).resources[0].uri
                     widget=(await c.read_resource(uri)).contents[0]
                     self.assertIn('profile=mcp-app',widget.mimeType)

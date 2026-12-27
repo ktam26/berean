@@ -24,11 +24,22 @@ struct BereanQuery: Sendable {
     var allowed: Set<String>? = nil
     var limit = pageSize
     var recordID = ""
+    var exactLemma = false
+    var sourceNumbering = false
+
+    /// Match OSHB's slash-delimited prefixes and augmented Strong's letters.
+    static func strongID(_ raw: String) -> String? {
+        let pattern = #"^(?:[bcdiklms]/)*[Hh]?0*([1-9][0-9]{0,3})\s*([a-zA-Z]?)\+?$"#
+        guard raw.range(of: pattern, options: .regularExpression) != nil else { return nil }
+        return raw.replacingOccurrences(of: pattern, with: "$1$2", options: .regularExpression).lowercased()
+    }
 
     struct Hit: Identifiable, Sendable {
         let id: Int
         let book: String
         let chapter, verse: Int
+        let readingChapter, readingVerse: Int
+        var readingReference: String { "\(book) \(readingChapter):\(readingVerse)" }
         let recordID, expansion: String
         let reference, position, surface, lemma, morph, gloss, source, credit, url: String
         var citation: String {
@@ -74,31 +85,47 @@ struct BereanQuery: Sendable {
         if !recordID.isEmpty { add("t.rowid = (SELECT rid FROM mac_citations WHERE citation = ?)", recordID) }
         if !source.isEmpty { add("t.source = ?", source) }
         if !book.isEmpty { add("t.book = ?", book) }
-        if let chapter { add("t.chapter = ?", chapter) }
-        if let verse { add("t.verse = ?", verse) }
+        let psalmScope = book == "Psalms" && !sourceNumbering && chapter != nil && chapter != 151
+        if let chapter { add(psalmScope ? "coalesce(p.readingChapter,t.chapter) = ?" : "t.chapter = ?", chapter) }
+        if let verse { add(psalmScope ? "coalesce(p.readingVerse,t.verse) = ?" : "t.verse = ?", verse) }
         let word = term.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
         if !word.isEmpty {
-            add(field == .gloss ? "instr(lower(t.gloss), lower(?)) > 0" : "t.\(field.column) = ?", word)
+            if field == .lemma, !exactLemma, source.isEmpty || source == "oshb",
+               let key = Self.strongID(word) {
+                clauses.append("t.source = 'oshb'")
+                add("t.lemma IN (SELECT lemma FROM mac_hebrew WHERE strong = ?)", key)
+            } else {
+                add(field == .gloss ? "instr(lower(t.gloss), lower(?)) > 0" : "t.\(field.column) = ?", word)
+            }
         }
         let code = morphology.trimmingCharacters(in: .whitespacesAndNewlines)
         if !code.isEmpty { add("instr(t.morph, ?) = 1", code) }
         let condition = clauses.isEmpty ? "" : "WHERE " + clauses.joined(separator: " AND ")
-        let total = db.scalarInt("SELECT COUNT(*) FROM tokens t " + condition, args)
+        let reading = """
+            LEFT JOIN mac_psalms p ON t.source='lxx' AND t.book='Psalms'
+                AND p.chapter=t.chapter AND p.verse=t.verse
+            """
+        let total = db.scalarInt("SELECT COUNT(*) FROM tokens t " + (psalmScope ? reading + " " : "") + condition, args)
+        let ordering = psalmScope ? "readingChapter, readingVerse" : "t.chapter, t.verse"
         let rows = db.rows("""
             SELECT t.*, s.title, s.edition, s.license, s.url AS home, c.rid, c.citation,
-                coalesce(m.expansion,'') AS expansion
+                coalesce(m.expansion,'') AS expansion, coalesce(p.readingChapter,t.chapter) AS readingChapter,
+                coalesce(p.readingVerse,t.verse) AS readingVerse
             FROM tokens t JOIN sources s ON s.id = t.source
             JOIN mac_citations c ON c.rid = t.rowid
-            LEFT JOIN morphology m ON t.source = 'morphgnt' AND t.morph = m.morph
+            LEFT JOIN mac_grammar m ON t.source=m.source AND t.morph=m.morph
+            \(reading)
             \(condition)
-            ORDER BY t.book, t.chapter, t.verse, t.source, t.position
+            ORDER BY t.book, \(ordering), t.source, t.position
             LIMIT ? OFFSET ?
             """, args + [limit, page * limit])
         if let error = db.lastError { throw DBError.step(error) }
         let hits = rows.map { row -> Hit in
             func value(_ key: String) -> String { row[key].map { String(describing: $0) } ?? "" }
             return Hit(id: row["rid"] as? Int ?? 0, book: value("book"), chapter: row["chapter"] as? Int ?? 0,
-                       verse: row["verse"] as? Int ?? 0, recordID: value("citation"), expansion: value("expansion"),
+                       verse: row["verse"] as? Int ?? 0, readingChapter: row["readingChapter"] as? Int ?? 0,
+                       readingVerse: row["readingVerse"] as? Int ?? 0,
+                       recordID: value("citation"), expansion: value("expansion"),
                        reference: "\(value("book")) \(value("chapter")):\(value("verse"))",
                        position: "\(value("source")) · word \(value("position"))", surface: value("surface"), lemma: value("lemma"), morph: value("morph"),
                        gloss: value("gloss"), source: value("source"),
