@@ -20,6 +20,8 @@ class TransportTest(unittest.TestCase):
             self.assertNotIn('Greek exegesis',str(args))
             rows=[]
             if sql.startswith('INSERT'):
+                if len(args)>3:
+                    self.assertTrue(args[3].isdigit())
                 records[tuple(args[:2])]=[args[2],args[3] if len(args)>3 else None]
             if sql.startswith('SELECT count'):
                 rows=[['0']]
@@ -35,7 +37,7 @@ class TransportTest(unittest.TestCase):
             first=ReaderStore(url,secret)
             p={'preset':'Greek exegesis'}
             first.put('profile','reader-secret',p)
-            first.put('refresh','key',{'a':1},2000000000)
+            first.put('refresh','key',{'a':1},2000000000.0)
             second=ReaderStore(url,secret)
             self.assertEqual(second.get('profile','reader-secret'),p)
             self.assertIsNone(second.get('profile','another'))

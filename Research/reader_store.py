@@ -78,6 +78,10 @@ class ReaderStore:
 
     def put(self, kind, key, data, expiry=None):
         ident = hashlib.sha256(key.encode()).hexdigest()
+        # OAuth authorization code expiry is a float even for whole seconds.
+        # Neon text parameters must match PostgreSQL bigint syntax.
+        if expiry is not None:
+            expiry = int(expiry)
         sealed = self.cipher.encrypt(json.dumps([kind,ident,expiry,data]).encode()).decode()
         with self.connection() as execute:
             if kind == 'profile':
