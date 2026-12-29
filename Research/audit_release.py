@@ -67,6 +67,8 @@ def audit(complete=False):
             require(parts and all(server.verify_citation(r['citation'])['verified'] for r in parts),
                     'Unverified BDB material for '+key)
             print('BDB verified',key,parts[0]['entry'],parts[0]['text'][:120])
+            expected={'3467':'ישע','6437':'פנה','3068':'יהוה'}[key]
+            require(bdb_detail.headword(parts[0]['text'])==expected, 'Wrong primary BDB headword for '+key)
         for book,ch,v in [('Judges',6,14),('Psalms',46,11),('Genesis',1,1)]:
             data=server.research_passage(book,ch,v)
             require(data['passage']['source']=='oshb' and data['syntax'] and data['lexical'],

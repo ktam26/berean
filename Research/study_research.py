@@ -80,7 +80,17 @@ def _lexical(api, words, active, focus, word):
         row = dict(_token(t), passage_count=counts[key], entries=[])
         if dictionary in active and key:
             result = api.lookup_lexicon(key, dictionary)
-            row['entries'] = [_excerpt(e, 'text', 440) for e in result['entries'][:2]]
+            candidates = result['entries']
+            if dictionary == 'bdb':
+                import bdb_detail
+                outlines = [e for e in candidates if e.get('sense') == 'entry outline']
+                head = bdb_detail.headword(outlines[0]['text']) if outlines else ''
+                matches = [e for e in candidates if e.get('revision') == bdb_detail.REV and
+                           'part 1/' in e['sense'] and head and bdb_detail.headword(e['text']) == head]
+                candidates = outlines + matches
+                if len(candidates) < len(result['entries']):
+                    row['lookup_hint'] = 'Inspect lookup_lexicon for other parts or candidate entries. Check the sense.'
+            row['entries'] = [_excerpt(e, 'text', 440) for e in candidates[:2]]
             row['more_senses'] = len(result['entries']) > 2 or 'next_offset' in result
         rows.append(row)
         if len(rows) == 4:
