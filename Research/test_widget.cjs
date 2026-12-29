@@ -197,7 +197,7 @@ async function run(theme){
   const before=calls.length;
   render(result({...withEmmaus,profile:{enabled:['emmaus'],levels:{emmaus:'request'}}}));await pause();
   assert.equal(calls.length,before);
-  $('#reading>div>button').click();await pause();
+  [...d.querySelectorAll('#reading>div>button')].find(b=>b.textContent==='Load Emmaus interlinear').click();await pause();
   assert.equal(calls.length,before+1);
   render(result({...withEmmaus,requested:undefined,kind:'interlinear',tokens:[token]}));
   assert.equal(d.querySelectorAll('section').length,1);
@@ -356,9 +356,15 @@ async function run(theme){
   render(result(sample));
   const bar=$('#walkthrough .external-reading');
   assert.equal(bar.querySelector('a').href,'https://www.esv.org/Psalm+46/');
+  assert.ok(!bar.querySelector('iframe'));
+  const preview=bar.querySelector('.esv-toggle');
+  preview.click();
+  assert.equal(bar.querySelector('iframe').src,'https://www.esv.org/crossref/Psalm%2046/');
+  assert.equal(preview.getAttribute('aria-expanded'),'true');
   const translation=bar.querySelector('select:last-of-type');
   for(const v of ['NIV','NASB','CSB','NKJV','NLT']){
     translation.value=v;translation.onchange();
+    assert.ok(!bar.querySelector('iframe')&&preview.hidden);
     bar.querySelector('a').click();await pause();
     assert.equal(opened.at(-1),'https://www.biblegateway.com/passage/?search=Psalm+46&version='+v);
   }
