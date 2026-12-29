@@ -71,6 +71,11 @@ def headword(text):
     return match.group() if match else ''
 
 
+def strong_keys(ids):
+    # Multiple mappings are underscore separated, e.g. H3068_H3069_H1961.
+    return sorted(set(re.findall(r'(?<![A-Za-z0-9])H([1-9]\d{0,3})(?![A-Za-z0-9])', ids)))
+
+
 def install(db, folder=None):
     if folder:
         data = (folder / (FILE + '.zip')).read_bytes()
@@ -79,7 +84,9 @@ def install(db, folder=None):
             data = stream.read(SIZE + 1)
     if len(data) != SIZE or sha256(data).hexdigest() != DIGEST:
         raise ValueError('Unexpected unabridged BDB archive')
-    db.execute('CREATE TABLE detail (lemma TEXT, entry TEXT, part INTEGER, total INTEGER, body TEXT, PRIMARY KEY(lemma,entry,part))')
+    db.execute('CREATE TABLE detail (entry TEXT, part INTEGER, total INTEGER, body TEXT, PRIMARY KEY(entry,part))')
+    db.execute('CREATE TABLE candidates (lemma TEXT, entry TEXT, rank INTEGER, PRIMARY KEY(lemma,entry))')
+    heads = {key:headword(body) for key,body in db.execute('SELECT lemma,text FROM lexicon')}
     with ZipFile(BytesIO(data)) as archive:
         lines = archive.read(FILE).decode('utf-8-sig').split('\n')
     if lines[0].strip() != 'BDBid\tStrongNumber\tcontent':
@@ -90,21 +97,20 @@ def install(db, folder=None):
         entry, ids, markup = line.split('\t', 2)
         if not re.fullmatch(r'BDB\d+', entry):
             raise ValueError('Invalid BDB coordinate')
-        keys = sorted(set(re.findall(r'H([1-9]\d{0,3})\b', ids)))
+        keys = strong_keys(ids)
         if not keys:
             continue
         parts = list(chunks(markup))
-        db.executemany('INSERT INTO detail VALUES(?,?,?,?,?)',
-                       ((key, entry, i, len(parts), part) for key in keys for i, part in enumerate(parts, 1)))
-    count = db.execute('SELECT count(distinct lemma) FROM detail').fetchone()[0]
-    # Order whole articles by agreement with the exact OSHB outline first.
-    # Keep all alternatives discoverable. Never treat order as sense selection.
-    db.execute('CREATE TABLE candidates (lemma TEXT, entry TEXT, rank INTEGER, PRIMARY KEY(lemma,entry))')
-    heads = {key:headword(body) for key,body in db.execute('SELECT lemma,text FROM lexicon')}
-    first = db.execute('SELECT lemma,entry,body,total FROM detail WHERE part=1').fetchall()
-    db.executemany('INSERT INTO candidates VALUES (?,?,?)',
-                   ((key, entry, (10000000 if heads.get(key) and headword(body)==heads[key] else 0)
-                     + total*4000 + len(body)) for key, entry, body, total in first))
+        if not parts:
+            continue
+        db.executemany('INSERT INTO detail VALUES(?,?,?,?)',
+                       ((entry, i, len(parts), part) for i, part in enumerate(parts, 1)))
+        # Prefer articles whose headword matches the outline, without inferring a sense.
+        head = headword(parts[0])
+        for key in keys:
+            rank = (10000000 if head and heads.get(key)==head else 0) + len(parts)*4000 + len(parts[0])
+            db.execute('INSERT INTO candidates VALUES (?,?,?)', (key, entry, rank))
+    count = db.execute('SELECT count(distinct lemma) FROM candidates').fetchone()[0]
     print('Unabridged BDB mapped Strong numbers:', count)
     if count < 7000:
         raise ValueError('Incomplete BDB mapping')
@@ -117,7 +123,7 @@ def lookup(path, key, offset=0, limit=8):
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='detail'").fetchone():
             return []
         return [record(*r) for r in db.execute(
-            'SELECT d.* FROM detail d JOIN candidates c USING(lemma,entry) WHERE d.lemma=? '
+            'SELECT c.lemma,d.* FROM detail d JOIN candidates c USING(entry) WHERE c.lemma=? '
             'ORDER BY c.rank DESC,d.entry,d.part LIMIT ? OFFSET ?', (key, limit, offset))]
 
 
@@ -128,6 +134,6 @@ def verify(path, citation):
     with closing(lexicon._open(path)) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='detail'").fetchone():
             return None
-        row = db.execute('SELECT * FROM detail WHERE lemma=? AND entry=? AND part=?', match.groups()).fetchone()
+        row = db.execute('SELECT c.lemma,d.* FROM detail d JOIN candidates c USING(entry) WHERE c.lemma=? AND d.entry=? AND d.part=?', match.groups()).fetchone()
         result = record(*row) if row else None
         return result if result and result['citation'] == citation else None

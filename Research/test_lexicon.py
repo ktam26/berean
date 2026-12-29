@@ -70,11 +70,12 @@ class BDBTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             path=Path(temp)/'details.db'
             with closing(sqlite3.connect(path)) as db, db:
-                db.execute('CREATE TABLE detail (lemma TEXT,entry TEXT,part INTEGER,total INTEGER,body TEXT)')
+                db.execute('CREATE TABLE detail (entry TEXT,part INTEGER,total INTEGER,body TEXT)')
                 db.execute('CREATE TABLE candidates (lemma TEXT,entry TEXT,rank INTEGER)')
                 db.execute("INSERT INTO candidates VALUES('3467','BDB20',1)")
-                db.executemany('INSERT INTO detail VALUES (?,?,?,?,?)',
-                               [('3467','BDB20',1,2,'one'),('3467','BDB20',2,2,'two')])
+                db.executemany('INSERT INTO detail VALUES (?,?,?,?)',
+                               [('BDB20',1,2,'one'),('BDB20',2,2,'two')])
+            self.assertEqual(detail.strong_keys('H3068_H3069_H1961'),['1961','3068','3069'])
             self.assertEqual(detail.headword('[יָשַׁע] verb'),'ישע')
             self.assertEqual(detail.headword('I. פָּנָה 135 vb.'),'פנה')
             row,=detail.lookup(path,'3467',1,1)
