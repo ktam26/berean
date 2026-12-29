@@ -318,6 +318,12 @@ header{justify-content:flex-start}
 #walkthrough .study-section{padding-block:20px 12px}
 #walkthrough .study-section>.takeaway{font-size:clamp(16px,2.7vw,18px);line-height:1.62;margin-bottom:4px}
 #walkthrough .source-stack .reference>summary:focus{outline:2px solid var(--g)}
+.external-reading{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:12px 0 6px}
+.external-reading select,.external-reading a{font:500 14px system-ui,sans-serif;min-height:44px;max-width:100%;color:var(--g)}
+.external-reading select{padding:5px;background:var(--panel)}
+.external-reading select:first-child{max-width:min(47%,17rem)}
+.external-reading a{display:inline-flex;align-items:center;padding:0 4px;text-underline-offset:4px}
+.external-reading small{flex-basis:100%;overflow-wrap:anywhere}
 </style>
 </head>
 <body class="waiting">
@@ -332,8 +338,10 @@ header{justify-content:flex-start}
 <form id="settings" hidden>
 <strong id="welcome"></strong>
 <small>Start with Scripture and the original languages. Change these choices anytime in Preferences.</small>
-<label>Study focus<select id="preset"><option value="Custom">General study</option><option>Greek exegesis</option><option>Biblical theology</option><option>Sermon preparation</option></select></label>
-<label>Translation<select id="preferred"></select></label>
+<label>Study focus<select id="preset"><option value="Custom">General study</option><option>Greek exegesis</option><option>Hebrew exegesis</option><option>Biblical theology</option><option>Sermon preparation</option></select></label>
+<label>Study translation<select id="preferred"></select></label>
+<label>External reading link<select id="outside"><option>ESV</option><option>NIV</option><option>NASB</option><option>NKJV</option><option>CSB</option><option>NLT</option><option>Off</option></select></label>
+<small>Opens on ESV.org or Bible Gateway. Berean uses the study translation for analysis.</small>
 <details id="extras"><summary>Optional resources</summary>
 <small>On request means Berean waits for you to ask. Excluded sources stay out of results.</small>
 <div id="collections"></div>
@@ -536,6 +544,7 @@ function settings(open,choice=profile) {
   optionsFor('collections',categories,choice.collections);
   optionsFor('authors',Object.fromEntries((core?.commentators||[]).map(id=>[id,workName(id)])),choice.commentators,true);
   if (!open) return;
+  $('outside').value=choice.external||'ESV';
   $('preset').value = choice.preset || 'Custom';
   $('choices').replaceChildren();
   for (const s of sources) {
@@ -555,7 +564,14 @@ const checks = () => [...$('choices').querySelectorAll('select')];
 $('preset').onchange = () => {
   const preset = $('preset').value;
   if (preset === 'Custom') return;
-  for (const item of checks()) if (item.value !== 'excluded') item.value = preset==='Greek exegesis' && ['oshb','bdb'].includes(item.dataset.id) ? 'request' : ['lxx','swete'].includes(item.dataset.id) ? 'secondary' : 'primary';
+  for (const item of checks()) {
+    if (item.value==='excluded') continue;
+    const id=item.dataset.id;
+    const secondary=['lxx','swete'].includes(id) ||
+      (preset==='Greek exegesis' && ['oshb','bdb'].includes(id)) ||
+      (preset==='Hebrew exegesis' && ['morphgnt','abbott-smith'].includes(id));
+    item.value=secondary?'secondary':'primary';
+  }
 };
 function expand(button,panel,open) {
   $(panel).hidden=!open;
@@ -577,13 +593,15 @@ $('change').onclick=()=>{
   expand('change','lookup',$('lookup').hidden);
   if (!$('lookup').hidden) $('book').focus();
 };
-const names={morphgnt:'MorphGNT · SBLGNT',oshb:'OSHB · Hebrew Bible',lxx:'Septuagint · Rahlfs',swete:'Swete · excerpt','abbott-smith':'Abbott-Smith',bdb:'BDB outline',emmaus:'Emmaus · Interlinear'};
+const names={morphgnt:'MorphGNT · SBLGNT',oshb:'OSHB · Hebrew Bible',lxx:'Septuagint · Rahlfs',swete:'Swete · excerpt','abbott-smith':'Abbott-Smith',bdb:'BDB',emmaus:'Emmaus · Interlinear'};
 const used=new Map();
 const reference=t=>t.book+' '+t.chapter+':'+t.verse;
 const shortName=id=>names[id]||id;
 function dictionaryLabel(e) {
   if (e.source==='macula') return [e.title,e.locator].filter(Boolean).join(' · ');
   if (e.locator) return e.locator;
+  if (e.source==='bdb' && e.sense && e.sense!=='entry outline') return 'BDB unabridged · '+e.sense;
+  if (e.source==='bdb') return 'BDB outline · '+e.lemma+(e.page?' · p. '+e.page:'');
   return [shortName(e.source), e.lemma, e.page?'p. '+e.page:'',e.sense && e.sense!=='entry outline'?'sense '+String(e.sense).replace(/[.]$/,''):''].filter(Boolean).join(' · ');
 }
 function button(label,handler,cls) {
@@ -631,6 +649,25 @@ const grammarTerms={
   plural:'The form generally used for more than one.',
   gender:'A grammatical category, such as masculine or feminine, that helps show which words go together.'
 };
+const hebrewTerms={
+  qal:'The basic Hebrew verb stem. It can describe an action or a state.',
+  niphal:'Often passive or reflexive. Check the verb and its context.',
+  piel:'A stem that can express bringing about a state. It does not always intensify the action.',
+  pual:'Often the passive counterpart of the Piel stem.',
+  hiphil:'Often expresses causing an action or bringing about a result. Check the specific verb.',
+  hophal:'Often the passive counterpart of Hiphil.',
+  hithpael:'Can describe action involving oneself or one another.',
+  qatal:'A suffix conjugation, often used for completed events or states. Context determines timing.',
+  yiqtol:'A prefix conjugation that can express future, ongoing, habitual or possible action.',
+  wayyiqtol:'A form that often moves a past narrative forward.',
+  weqatal:'A form that can continue an instruction, prediction or sequence of actions.',
+  cohortative:'Expresses the speaker’s wish or intention, as in “let us go.”',
+  jussive:'Often expresses a wish or command, as in “let him go.”',
+  construct:'A noun in this form links to what follows. An infinitive construct is a verbal noun.',
+  absolute:'Can mark an independent noun form or an infinitive used for emphasis or other functions.',
+  dual:'A form often used for a pair.',
+  suffix:'An attached ending. A pronoun suffix can mark possession or the object of a verb.'
+};
 const greekTerms={
   aorist:'Views an event as a whole. The form alone does not say how long it lasted or how often it happened.',
   present:'Often shows an action in progress or a regular practice. Context helps tell when it happens.',
@@ -651,12 +688,13 @@ const greekTerms={
 function grammarHelp(parent,row) {
   if (typeof row.grammar!=='string' || !row.grammar) return;
   const isGreek=['morphgnt','lxx','swete'].includes(row.source)||row.language==='grc';
+  const isHebrew=row.source==='oshb'||['he','heb'].includes(row.language);
   const labels=row.grammar.toLowerCase().replace(/\b[a-z]+=/g,'')
     .replace(/\b(masculine|feminine|neuter)\b/g,'gender');
   const terms=new Set(labels.match(/\b(?:first|second|third) person\b|[a-z]+/g));
   const meanings=[];
   for (const term of terms) {
-    const meaning=grammarTerms[term]||(isGreek && greekTerms[term]);
+    const meaning=grammarTerms[term]||(isGreek && greekTerms[term])||(isHebrew && hebrewTerms[term]);
     if (typeof meaning==='string') meanings.push([term,meaning]);
   }
   if (!meanings.length) return;
@@ -789,7 +827,7 @@ $('settings').onsubmit = event => {
   if (!enabled.length) return statusText('Choose at least one source.');
   const readGroup=id=>Object.fromEntries([...$(id).querySelectorAll('select')].filter(x=>x.value).map(x=>[x.dataset.id,x.value]));
   const extra=$('extras').hidden?{}:{translation:$('preferred').value||undefined,collections:readGroup('collections'),commentators:readGroup('authors')};
-  call('configure_sources',{preset:$('preset').value,enabled,levels,...extra});
+  call('configure_sources',{preset:$('preset').value,external:$('outside').value,enabled,levels,...extra});
 };
 $('book').oninput=()=>{$('numbering-choice').hidden=!/^psalms?$/i.test($('book').value.trim());};
 $('lookup').onsubmit = event => {
@@ -875,6 +913,11 @@ function word(t) {
   const lex=t.source==='oshb'?'bdb':'abbott-smith';
   if (t.source!=='emmaus' && t.lemma && profile.enabled?.includes(lex))
     body.append(button(shortName(lex),()=>records(output,'lookup_lexicon',{lemma:t.lemma,source:lex})));
+  if (lex==='bdb' && profile.enabled?.includes('bdb') && /^\d+[a-z]$/.test(t.strong||'')) {
+    const base=t.strong.slice(0,-1);
+    body.append(button('Compare BDB entries for H'+base,()=>records(output,'lookup_lexicon',{lemma:base,source:lex})),
+      el('small','The base number may include other meanings. Check the Hebrew context.'));
+  }
   if (hasEmmaus() && strongs(t)) {
     for (const query of new Set(String(strongs(t)).match(/[HG]\d+[a-z]?/gi))) {
       body.append(button('Strong’s '+query,()=>records(output,'emmaus_study',{kind:'strongs',query})));
@@ -1060,6 +1103,55 @@ function notes(data) {
     block.append(coverage);
   }
 }
+// Send only the chosen Scripture reference to the external reader, on click.
+function externalReading(target,rows,preferred='ESV') {
+  const versions=['ESV','NIV','NASB','NKJV','CSB','NLT'];
+  if(!versions.includes(preferred)) return;
+  const refs=new Set();
+  for(const r of rows){
+    if(!['oshb','morphgnt'].includes(r.source) || !r.surface ||
+       !/^(?:[1-3] )?[a-zA-Z ]+$/.test(r.book||'') || !Number.isInteger(r.chapter) || r.chapter<1) continue;
+    // English and Hebrew verse numbers can differ, especially in Psalms.
+    const book=r.book.replace(/^Psalms?$/i,'Psalm');
+    refs.add(book+' '+r.chapter+(r.source==='morphgnt' && Number.isInteger(r.verse)?':'+r.verse:''));
+  }
+  if(!refs.size)return;
+  const bar=el('div',null,'external-reading'), picker=el('select'), edition=el('select');
+  picker.setAttribute('aria-label','External passage');
+  edition.setAttribute('aria-label','External translation');
+  for(const ref of refs) picker.append(new Option(ref,ref));
+  for(const version of versions) edition.append(new Option(version,version));
+  edition.value=preferred;
+  const link=el('a','Read ↗'), fallback=el('small');
+  link.rel='noopener noreferrer';
+  link.target='_blank';
+  fallback.hidden=true;
+  function update(){
+    const ref=picker.value;
+    link.href=edition.value==='ESV'?'https://www.esv.org/'+encodeURIComponent(ref).replaceAll('%20','+').replace('%3A',':')+'/':
+      'https://www.biblegateway.com/passage/?'+new URLSearchParams({search:ref,version:edition.value});
+    link.setAttribute('aria-label','Read '+ref+' in '+edition.value+' on '+link.hostname+' (opens externally)');
+    link.title='Open on '+link.hostname;
+    fallback.hidden=true;
+  }
+  picker.onchange=edition.onchange=update;
+  update();
+  if (!document.documentElement.hasAttribute('data-sample')) link.onclick=async event=>{
+    event.preventDefault();
+    const url=link.href;
+    try{
+      const result=await request('ui/open-link',{url});
+      if(result?.isError) throw Error();
+    } catch {
+      if(url===link.href){
+        fallback.textContent='Copy this address to open the passage in your browser — '+url;
+        fallback.hidden=false;
+      }
+    }
+  };
+  bar.append(picker,edition,link,fallback);
+  target.append(bar);
+}
 function read() {
   const verse=verses[Number($('verse').value)];
   $('reading').replaceChildren();
@@ -1073,6 +1165,7 @@ function read() {
   $('next').disabled=verse===verses.at(-1);
   $('title').textContent=verse.label;
   $('order').hidden=!verse.tokens.some(t=>t.gloss);
+  externalReading($('reading'),verse.tokens,profile.external);
   const groups=new Map();
   for (const t of verse.tokens) {
     const key=t.source+'|'+reference(t);
@@ -1430,6 +1523,7 @@ function render(result) {
     if (data.walkthrough && data.sections?.length) {
       if (data.title) notes.append(el('h1',data.title));
       const byNumber=new Map(rows.map(row=>[row.number,row]));
+      externalReading(notes,data.sections.flatMap(s=>s.refs.map(i=>byNumber.get(i)).filter(Boolean)),data.external);
       for (const section of data.sections) notes.append(studySection(section,byNumber));
       const actions=el('div');
       actions.id='studyActions';

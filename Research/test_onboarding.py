@@ -28,6 +28,20 @@ class Setup(unittest.TestCase):
         self.first=server.list_sources()
         self.enabled=self.first['profile']['enabled']
 
+
+    def test_hebrew_and_links(self):
+        enabled=self.enabled
+        result=server.configure_sources('Hebrew exegesis',enabled,external='NIV')
+        self.assertTrue(result['saved'])
+        self.assertIn('Hebrew stems',server.list_sources()['profile']['guidance'])
+        server.configure_sources('Custom',enabled)
+        self.assertEqual(server.list_sources()['profile']['external'],'NIV')
+        self.assertEqual(server.list_sources()['profile']['translation'],'BSB')
+        with self.assertRaises(ValueError):
+            server.configure_sources('Custom',enabled,external='https://other.example')
+        server.configure_sources('Hebrew exegesis',enabled,external='Off')
+        self.assertEqual(server.list_sources()['profile']['external'],'Off')
+
     def test_setup(self):
         self.assertTrue(self.first['setup'])
         self.assertFalse(self.first['profile']['configured'])

@@ -37,7 +37,7 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v11.html"
+URI = "ui://berean/study-v12.html"
 mcp = FastMCP("Berean", instructions=(
     "Default to an interactive walkthrough for Bible studies, passage reviews, word studies, exegesis and commentary. "
     "Follow the question, without asking for a mode. For a brief follow-up or explicit plain-text request, answer "
@@ -46,6 +46,11 @@ mcp = FastMCP("Berean", instructions=(
     "show_evidence without sections or notes. Only open_study when asked for the full passage or word explorer. "
     "For each study, call research_passage and follow up on key words or uncovered verses. Then call show_evidence "
     "once with title, sections and a unique array of exact citations. The sections are the full answer. "
+    "For Hebrew exegesis inspect OSHB, BDB and MACULA Hebrew where enabled. Explain stems, conjugations, "
+    "prefixes, suffixes and clause relationships as relevant. Check unabridged BDB parts against context and cite "
+    "the exact part used. Strong numbers are candidate links, never proof of a sense. Distinguish Hebrew numbering "
+    "from English and Septuagint numbering. External readings are user-opened links only. Never retrieve or "
+    "analyze external translation text through those links or claim those editions as Berean evidence. "
     "Write one continuous reading with a short heading and kind for each focused section. Let the takeaways alone "
     "tell the story. Start with a concrete discovery in the passage. In each takeaway give the key observation and "
     "why it matters in plain English, including any essential qualification. When the wording matters, show the "
@@ -82,7 +87,7 @@ async def components():
 
 @mcp._mcp_server.read_resource()
 async def read_component(uri):
-    if str(uri) not in (URI, "ui://berean/study-v10.html", "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
+    if str(uri) not in (URI, "ui://berean/study-v11.html", "ui://berean/study-v10.html", "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     return [ReadResourceContents(content=study_view(),mime_type=MIME)]
 
@@ -145,6 +150,7 @@ def state(db):
     p['enabled']=[i for i in p['enabled'] if i in ids]
     preferences.defaults(p,core)
     p["guidance"]={"Sermon preparation":"Start with the text. Distinguish observations, interpretation and application. Offer a concise sermon outline with citations and discussion questions. Respect the selected sources.","Biblical theology":"Start with literary context, repeated words and ancient setting. Trace proposed links to Jesus separately from explicit text.",
+                   "Hebrew exegesis":"Explain Hebrew stems, conjugations, clause relationships, lexical alternatives and uncertainties. Compare the Septuagint separately when relevant.",
                    "Greek exegesis":"Explain parsing and clause structure, competing translations and uncertainties before application."}.get(p["preset"],"Separate primary data from your interpretation.")
     for s in sources:
         if s['id'] not in p['enabled']:
@@ -169,17 +175,20 @@ def list_sources() -> dict[str, Any]:
 @mcp.tool(meta=meta,annotations=write,structured_output=True)
 def configure_sources(preset:str, enabled:list[str],levels:dict[str,str]|None=None,
                       translation:str|None=None, collections:dict[str,str]|None=None,
-                      commentators:dict[str,str]|None=None) -> dict[str, Any]:
-    """Save explicit study preferences. Collections: commentary, guides, dictionary, topics, plans, cross_refs. Values primary/secondary/request/excluded. Commentators maps work IDs to overrides. Omitted optional settings stay unchanged."""
+                      commentators:dict[str,str]|None=None, external:str|None=None) -> dict[str, Any]:
+    """Save explicit study preferences. external is a link preference only (ESV, NIV, NASB, NKJV, CSB, NLT or Off). Collections: commentary, guides, dictionary, topics, plans, cross_refs. Values primary/secondary/request/excluded. Commentators maps work IDs to overrides. Omitted optional settings stay unchanged."""
     with library() as db:
         result=state(db)
-        if preset not in ('Greek exegesis','Biblical theology','Sermon preparation','Custom') or not enabled or not set(enabled)<={s['id'] for s in result['sources']}:
+        if preset not in ('Greek exegesis','Hebrew exegesis','Biblical theology','Sermon preparation','Custom') or not enabled or not set(enabled)<={s['id'] for s in result['sources']}:
             raise ValueError('Choose a valid profile and at least one installed source.')
         if levels is None:
             levels={k:v for k,v in result['profile'].get('levels',{}).items() if k in enabled}
         if not set(levels)<=set(enabled) or not set(levels.values())<={'primary','secondary','request'}:
             raise ValueError("Invalid priority for an enabled source")
-        p=dict(configured=True,preset=preset,enabled=list(dict.fromkeys(enabled)),levels=levels)
+        external=result['profile'].get('external','ESV') if external is None else external
+        if external not in ('ESV','NIV','NASB','NKJV','CSB','NLT','Off'):
+            raise ValueError('Choose a supported external reader.')
+        p=dict(external=external,configured=True,preset=preset,enabled=list(dict.fromkeys(enabled)),levels=levels)
         core=next((s for s in result['sources'] if s['id']=='emmaus'),{})
         p.update(preferences.update(result['profile'],core,translation,collections,commentators))
         if store:
@@ -293,12 +302,20 @@ def verify_citation(citation:str) -> dict[str, Any]:
 
 @mcp.tool(annotations=read,structured_output=True)
 def lookup_lexicon(lemma:str,source:str="abbott-smith",offset:int=0) -> dict[str,Any]:
-    """Look up exact dictionary entries. Use abbott-smith for a Greek headword or bdb for a Hebrew Strong's number. Cite the returned entry and locator."""
+    """Look up exact dictionary entries. Use abbott-smith for a Greek headword or bdb for a Hebrew Strong's number. BDB returns an exact OSHB outline plus individually cited parts of unabridged entries when indexed. For an augmented ID also look up the base number separately as candidates only. Paginate with next_offset. Cite the returned entry and locator."""
     if len(lemma)>128 or offset<0:
         raise ValueError("Invalid headword or offset")
     with library() as db:
         r=state(db)
         records=LEX[source].lookup(lemma) if source in LEX and source in r['profile']['enabled'] else []
+        if source=='bdb' and source in r['profile']['enabled']:
+            # Keep the original exact outline first. Read at most one page plus a lookahead.
+            count=len(records)
+            records=records[offset:]+bdb_lexicon.extended(lemma,max(0,offset-count),9)
+            r.update(entries=records[:8],message='' if records else 'No exact entry in enabled lexicons.')
+            if len(records)>8:
+                r['next_offset']=offset+8
+            return r
         r.update(entries=records[offset:offset+8],message='' if records else 'No exact entry in enabled lexicons.')
         if len(records)>offset+8:
             r['next_offset']=offset+8
@@ -473,7 +490,7 @@ def verified_study(citations,notes,sections,title):
         study_depth.enrich(api,rows,groups)
         study_discussion.attach(api,rows,groups)
     used={row.get('source') for row in rows}
-    return dict(compact=True,entries=rows,walkthrough=bool(groups or notes),
+    return dict(compact=True,external=_snapshot.get()['profile'].get('external','ESV'),entries=rows,walkthrough=bool(groups or notes),
                 sections=groups,shareInput=share_input,title=title.strip(),canShare=bool(store and groups),
                 sources=[{k:s[k] for k in ('id','title','edition','license','attribution','url','revision') if k in s}
                          for s in _snapshot.get()['sources'] if s['id'] in used],

@@ -104,6 +104,11 @@ print(json.dumps(dict(verse=pack(server.study_passage('Luke',4,3,sources=['morph
     assert.ok(await first.locator('.study-note').isHidden());
     assert.ok(await first.locator('.alternative').count()>=2);
     assert.equal(await frame.locator('.study-section details[open]').count(),0);
+    assert.equal(await first.locator('.study-tools').count(),1);
+    const outside=frame.locator('#walkthrough .external-reading');
+    assert.equal(await outside.locator('a').getAttribute('href'),'https://www.esv.org/Luke+4:3/');
+    await outside.locator('select').last().selectOption('NKJV');
+    assert.match(await outside.locator('a').getAttribute('href'),/version=NKJV/);
     await check('walkthrough');
     const explorer=first.locator('.verse-explorer');
     await explorer.locator('summary').first().press('Enter');
@@ -146,10 +151,10 @@ print(json.dumps(dict(verse=pack(server.study_passage('Luke',4,3,sources=['morph
     await frame.click('#settings>details:last-of-type>summary');
     await check('source-list');
     await show('luke',theme);
-    await frame.click('#reading section:first-child .fold>summary');
+    await frame.click('#reading>section:first-of-type .fold>summary');
     await check('greek');
     await show('judges',theme);
-    await frame.click('#reading section:first-child .fold>summary');
+    await frame.click('#reading>section:first-of-type .fold>summary');
     await check('hebrew');
    }
   }

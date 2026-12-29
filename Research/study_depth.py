@@ -22,7 +22,7 @@ GRAMMAR = re.compile(
     r'\b(verbs?|nouns?|adjectives?|imperatives?|indicative|subjunctive|optative|'
     r'infinitives?|participles?|aorist|imperfect|perfect|passive|conditionals?|'
     r'clauses?|syntax|gramma(?:r|tical)|nominative|accusative|dative|genitive|'
-    r'qal|niphal|piel|hiphil|qatal|yiqtol|wayyiqtol|weqatal|jussive|cohortative)\b', re.I)
+    r'qal|niphal|piel|pual|hiphil|hophal|hithpael|construct|suffix|qatal|yiqtol|wayyiqtol|weqatal|jussive|cohortative)\b', re.I)
 LEXICAL = re.compile(r'\b(lexic\w+|lemma|headword|gloss|word study|'
                      r'translat\w+|Greek|Hebrew|semantic|rendered|meaning of|can mean|means)\b', re.I)
 CONTENT = re.compile(r'\b(verb|noun|adjective)\b', re.I)
@@ -68,6 +68,9 @@ def _place(t):
 
 
 def _senses(entries, t):
+    if t['source'] == 'oshb':
+        # A long article is evidence to inspect, not an automatically selected sense.
+        return [e for e in entries if e.get('sense') == 'entry outline'][:1]
     book, chapter, verse = _place(t)
     if book in NT:
         ref = re.compile(rf'(?<!I )\b(?:{NT[book]}) {chapter}:{verse}\b')

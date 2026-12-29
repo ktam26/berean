@@ -13,6 +13,7 @@ from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
 import lexicon
+import bdb_detail
 
 SOURCE = 'bdb'
 TITLE = 'Brown–Driver–Briggs · OSHB Hebrew outline'
@@ -114,16 +115,28 @@ def lookup(lemma: str) -> list[dict]:
 def verify(citation: str):
     if not isinstance(citation, str) or len(citation) > 256 or not citation.startswith('bdb:'):
         return None
+    if citation.startswith('bdb:' + bdb_detail.REV[:12] + ':'):
+        return bdb_detail.verify(PACK, citation)
     return next(iter(_records('citation', citation)), None)
+
+
+def extended(lemma, offset=0, limit=8):
+    import accuracy
+    return bdb_detail.lookup(PACK, accuracy.strong_id(lemma), offset, limit)
+
 
 
 def status():
     full = PACK.is_file()
+    detail = False
+    if full:
+        with closing(lexicon._open(PACK)) as db:
+            detail = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name='detail'").fetchone())
     entries, senses = COUNTS if full else (len({r['entry'] for r in _starter()}), len(_starter()))
-    return dict(id=SOURCE, source=SOURCE, title=TITLE, entries=entries, senses=senses,
-                full=full, edition=EDITION, license=LICENSE, attribution=ATTRIBUTION,
+    return dict(id=SOURCE, source=SOURCE, title="Brown–Driver–Briggs · Hebrew and Aramaic" if detail else TITLE, entries=entries, senses=senses,
+                full=full, edition="OSHB outline + unabridged BDB by Strong’s number (Eliran Wong edition)" if detail else EDITION, license=LICENSE, attribution=ATTRIBUTION,
                 url=URL, revision=REVISION, installed_bytes=(PACK if full else STARTER).stat().st_size,
-                download_bytes=sum(size for size, digest in FILES.values()))
+                download_bytes=sum(size for size, digest in FILES.values()) + (bdb_detail.SIZE if detail else 0))
 
 
 def copy_to(db):
@@ -145,6 +158,8 @@ def install(folder=None):
         stage = Path(temp) / PACK.name
         with closing(sqlite3.connect(stage)) as db, db:
             lexicon._write(db, (_row(*item) for item in _parse(folder)))
+            if folder is None or (folder / (bdb_detail.FILE + '.zip')).is_file():
+                bdb_detail.install(db, folder)
         with closing(lexicon._open(stage)) as db:
             if lexicon._counts(db) != COUNTS or db.execute('PRAGMA integrity_check').fetchone() != ('ok',):
                 raise ValueError('Invalid OSHB outline database')

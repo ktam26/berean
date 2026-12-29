@@ -59,6 +59,19 @@ def audit(complete=False):
     for b,c,v in [('Judges',6,14),('Philemon',1,1)]:
         row=server.syntax_study(b,c,v)['entries'][0]
         require(server.verify_citation(row['citation'])['verified'],'Unverified syntax record')
+    if complete:
+        import bdb_detail
+        for key in ('3467','6437','3068'):
+            entries=server.lookup_lexicon(key,'bdb')['entries']
+            parts=[r for r in entries if r['revision']==bdb_detail.REV]
+            require(parts and all(server.verify_citation(r['citation'])['verified'] for r in parts),
+                    'Unverified BDB material for '+key)
+            print('BDB verified',key,parts[0]['entry'],parts[0]['text'][:120])
+        for book,ch,v in [('Judges',6,14),('Psalms',46,11),('Genesis',1,1)]:
+            data=server.research_passage(book,ch,v)
+            require(data['passage']['source']=='oshb' and data['syntax'] and data['lexical'],
+                    'Missing Hebrew analysis for '+book)
+            print('Hebrew verified',book,ch,v)
     print(json.dumps(report,ensure_ascii=False,indent=2))
 
 

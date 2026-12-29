@@ -64,3 +64,21 @@ class BDBTests(unittest.TestCase):
             with closing(sqlite3.connect(':memory:')) as db:
                 bdb.copy_to(db)
                 self.assertEqual(db.execute('SELECT count(*) FROM lexicon').fetchone()[0], 13)
+
+    def test_bdb_part_verification(self):
+        import bdb_detail as detail
+        with TemporaryDirectory() as temp:
+            path=Path(temp)/'details.db'
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('CREATE TABLE detail (lemma TEXT,entry TEXT,part INTEGER,total INTEGER,body TEXT)')
+                db.executemany('INSERT INTO detail VALUES (?,?,?,?,?)',
+                               [('3467','BDB20',1,2,'one'),('3467','BDB20',2,2,'two')])
+            row,=detail.lookup(path,'3467',1,1)
+            self.assertEqual(row['text'],'two')
+            self.assertEqual(detail.lookup(path,'3467a'),[])
+            self.assertEqual(detail.verify(path,row['citation']),row)
+            self.assertIsNone(detail.verify(path,row['citation']+'x'))
+            self.assertIsNone(detail.verify(path,row['citation'].replace(':2:',':1:')))
+            parts=list(detail.chunks('<h1>omit</h1><div class="navigation">next</div><b>word</b> '*900))
+            self.assertGreater(len(parts),1)
+            self.assertEqual(' '.join(parts).split(),['word']*900)

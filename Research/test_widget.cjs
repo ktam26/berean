@@ -95,7 +95,7 @@ async function run(theme){
     $('#sources').click();
     for(const summary of d.querySelectorAll('#credits>article>.reference>summary'))summary.click();
     await pause();
-    for(const link of d.links)assert.equal(link.textContent,'View raw data');
+    for(const link of d.links)if(!link.closest('.external-reading'))assert.equal(link.textContent,'View raw data');
     assert.equal(opened.length,0);
     assert.ok($('#credits .entry'));
     $('#customize').click();
@@ -181,7 +181,7 @@ async function run(theme){
   assert.equal(calls.at(-1)[1].kind,'interlinear');
   assert.equal(calls.at(-1)[1].start,49);
   assert.equal(d.querySelectorAll('#reading section').length,2);
-  assert.match($('#reading section:first-child').textContent,/No gloss/);
+  assert.match($('#reading>section:first-of-type').textContent,/No gloss/);
   const interlinear=$('#reading>div>section .words');
   assert.match(interlinear.textContent,/Kai/);
   assert.match(interlinear.textContent,/G2532/);
@@ -351,6 +351,22 @@ async function run(theme){
   $('.study-sources>summary').click();await pause();await pause();
   assert.ok($('.study-sources .reference[open] .entry'));
   console.log(theme,'takeaway, alternative readings, citation expansion and grammar help OK');
+  const heb={...one,source:'oshb',book:'Psalms',chapter:46,verse:11,number:1,surface:'הַרְפּוּ',grammar:'Hebrew · verb, hiphil, imperative, masculine, plural'};
+  const sample={...guided,entries:[heb],sections:[{title:'Psalm 46',refs:[1],note:'A Hebrew imperative.'}]};
+  render(result(sample));
+  const bar=$('#walkthrough .external-reading');
+  assert.equal(bar.querySelector('a').href,'https://www.esv.org/Psalm+46/');
+  const translation=bar.querySelector('select:last-of-type');
+  for(const v of ['NIV','NASB','CSB','NKJV','NLT']){
+    translation.value=v;translation.onchange();
+    bar.querySelector('a').click();await pause();
+    assert.equal(opened.at(-1),'https://www.biblegateway.com/passage/?search=Psalm+46&version='+v);
+  }
+  $('.study-sources summary').click();await pause();await pause();
+  $('.study-sources .grammar-help summary').click();await pause();
+  assert.match($('.study-sources .grammar-help').textContent,/hiphil/i);
+  render(result({...sample,external:'Off'}));assert.ok(!$('#walkthrough .external-reading'));
+  render(result({...sample,entries:[{...heb,source:'lxx'}]}));assert.ok(!$('#walkthrough .external-reading'));
   const setup={sources:[{id:'emmaus',title:'Emmaus',translations:['BSB','KJV'],guides:true,commentators:['john-gill','lightfoot']}],
     tokens:[],setup:true,profile:{configured:false,preset:'Custom',enabled:['emmaus'],translation:'BSB'}};
   render({structuredContent:setup});
@@ -359,6 +375,9 @@ async function run(theme){
   $('#close').click();
   assert.ok($('#settings').hidden);
   $('#setup').click();
+  $('#outside').value='NLT';
+  $('#preset').value='Hebrew exegesis';$('#preset').onchange();
+  assert.equal($('#preset').value,'Hebrew exegesis');
   $('#preferred').value='KJV';
   $('#preset').value='Sermon preparation';
   $('#authors [data-id=lightfoot]').value='excluded';
@@ -370,6 +389,7 @@ async function run(theme){
   $('#settings button[type=submit]').click();
   await pause();
   assert.equal(save.name,'configure_sources');
+  assert.equal(save.args.external,'NLT');
   assert.equal(save.args.translation,'KJV');
   assert.equal(save.args.commentators.lightfoot,'excluded');
   assert.equal(save.args.collections.guides,'request');
