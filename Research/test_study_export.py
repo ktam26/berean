@@ -96,3 +96,20 @@ class StudyExportTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class PreviewTest(unittest.TestCase):
+    def test_preview(self):
+        fixture=StudyExportTest()
+        fixture.setUp()
+        data=fixture.study
+        data['entries'] += [dict(number=n,source=s,book=b,chapter=c,verse=v,surface='x')
+            for n,s,b,c,v in [(3,'morphgnt','Luke',4,3),(4,'oshb','Psalms',46,11),
+                              (5,'morphgnt','Luke',4,3),(6,'oshb','"><script>',1,1)]]
+        for index,ref in enumerate(['Judges%206','Luke%204%3A3','Psalm%2046']):
+            html=render_study(data,hosted=True,reader=True,preview=str(index))
+            self.assertEqual(Markup(html).attrs('iframe','src'),['https://www.esv.org/crossref/'+ref+'/'])
+            self.assertIn('no-referrer',html)
+            self.assertNotIn('<script',html)
+        for args in [dict(hosted=True,reader=True),dict(hosted=True,reader=True,preview='3'),
+                     dict(hosted=True,reader=True,preview='../'),dict(hosted=True,preview='0'),dict(reader=True,preview='0')]:
+            self.assertNotIn('<iframe',render_study(data,**args))

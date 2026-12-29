@@ -52,6 +52,8 @@ def snapshot(store, base, data):
         raise ValueError('Sharing requires hosted storage.')
     # Keep private account state, tokens and unrelated catalog rows out of the file.
     public={k:data[k] for k in ('title','sections','entries','sources')}
+    if data.get('external') == 'ESV':
+        public['allow_esv_reader']=True
     if len(json.dumps(public,ensure_ascii=False).encode())>1_500_000:
         raise ValueError('This study is too large to share at once. Split it by passage.')
     key=secrets.token_urlsafe(32)
@@ -71,6 +73,11 @@ async def serve(request,store):
     if not data:
         return PlainTextResponse('This study link is unavailable or has expired.',404,headers=headers)
     download=request.query_params.get('download')=='1'
+    reader=not download and data.get('allow_esv_reader') is True
     if download:
         headers['Content-Disposition']='attachment; filename="Berean-study.html"'
-    return HTMLResponse(render_study(data,hosted=not download),headers=headers)
+    if reader:
+        from study_export import PREVIEW_POLICY
+        headers['Content-Security-Policy']=PREVIEW_POLICY+"; frame-ancestors 'none'"
+    return HTMLResponse(render_study(data,hosted=not download,reader=reader,
+        preview=request.query_params.get('preview')),headers=headers)

@@ -323,6 +323,9 @@ header{justify-content:flex-start}
 .external-reading select{padding:5px;background:var(--panel)}
 .external-reading select:first-child{max-width:min(47%,17rem)}
 .external-reading a{display:inline-flex;align-items:center;padding:0 4px;text-underline-offset:4px}
+.external-reading .esv-toggle{font:500 14px system-ui,sans-serif;min-height:44px;padding:5px 10px}
+.external-reading .esv-panel{flex:1 0 100%;min-width:0}
+.esv-panel iframe{display:block;width:100%;max-width:34rem;border:1px solid var(--line);border-radius:10px;background:white;box-sizing:border-box;height:248px}
 .external-reading small{flex-basis:100%;overflow-wrap:anywhere}
 </style>
 </head>
@@ -1134,7 +1137,36 @@ function externalReading(target,rows,preferred='ESV') {
     link.title='Open on '+link.hostname;
     fallback.hidden=true;
   }
-  picker.onchange=edition.onchange=update;
+  const toggle=el('button','Preview','esv-toggle'), panel=el('div',null,'esv-panel');
+  toggle.type='button';
+  function closePreview(){
+    panel.replaceChildren();
+    panel.hidden=true;
+    toggle.hidden=edition.value!=='ESV';
+    toggle.textContent='Preview';
+    toggle.setAttribute('aria-label','Preview '+picker.value+' from ESV.org');
+    toggle.setAttribute('aria-expanded','false');
+  }
+  toggle.onclick=()=>{
+    if(!panel.hidden || edition.value!=='ESV') return closePreview();
+    const ref=picker.value;
+    if(!refs.has(ref)) return;
+    const frame=el('iframe');
+    frame.title=ref+' · ESV';
+    frame.referrerPolicy='no-referrer';
+    frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    frame.src='https://www.esv.org/crossref/'+encodeURIComponent(ref)+'/';
+    panel.hidden=false;
+    panel.append(frame,el('small','ESV.org · If the preview is unavailable, choose Read ↗.'));
+    toggle.textContent='Close';
+    toggle.setAttribute('aria-label','Close ESV preview');
+    toggle.setAttribute('aria-expanded','true');
+  };
+  bar.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!panel.hidden){closePreview();toggle.focus();}
+  });
+  picker.onchange=edition.onchange=()=>{closePreview();update()};
+  closePreview();
   update();
   if (!document.documentElement.hasAttribute('data-sample')) link.onclick=async event=>{
     event.preventDefault();
@@ -1149,7 +1181,7 @@ function externalReading(target,rows,preferred='ESV') {
       }
     }
   };
-  bar.append(picker,edition,link,fallback);
+  bar.append(picker,edition,toggle,link,fallback,panel);
   target.append(bar);
 }
 function read() {

@@ -31,13 +31,16 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual({t.name for t in catalog if (t.meta or {}).get('openai/outputTemplate')},
                                      {'list_sources','configure_sources','show_evidence','open_study'})
                     uri=(await c.list_resources()).resources[0].uri
-                    self.assertEqual(str(uri),'ui://berean/study-v12.html')
+                    self.assertEqual(str(uri),'ui://berean/study-v13.html')
                     self.assertIn('continuous reading',descriptions['show_evidence'])
                     for tool in catalog:
                         if (tool.meta or {}).get('openai/outputTemplate'):
                             self.assertEqual(tool.meta['openai/outputTemplate'],str(uri))
                             self.assertEqual(tool.meta['ui']['resourceUri'],str(uri))
                     widget=(await c.read_resource(uri)).contents[0]
+                    self.assertEqual(widget.meta['ui']['csp']['frameDomains'],['https://www.esv.org'])
+                    self.assertEqual(widget.meta['openai/widgetCSP']['connect_domains'],[])
+                    self.assertEqual((await c.read_resource('ui://berean/study-v12.html')).contents[0].text,widget.text)
                     previous=(await c.read_resource('ui://berean/study-v11.html')).contents[0]
                     self.assertEqual(previous.text,widget.text)
                     self.assertIn('profile=mcp-app',widget.mimeType)

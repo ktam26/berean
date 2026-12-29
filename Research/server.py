@@ -10,7 +10,7 @@ import contextlib, hashlib, json, os, sqlite3, tempfile, unicodedata
 from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations, Resource, CallToolResult, TextContent
-from mcp.server.lowlevel.helper_types import ReadResourceContents
+from mcp import types as protocol
 import corpus, lexicon, accuracy, emmaus, research, syntax_data, preferences
 from starlette.responses import JSONResponse, FileResponse
 from functools import lru_cache
@@ -37,7 +37,7 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v12.html"
+URI = "ui://berean/study-v13.html"
 mcp = FastMCP("Berean", instructions=(
     "Default to an interactive walkthrough for Bible studies, passage reviews, word studies, exegesis and commentary. "
     "Follow the question, without asking for a mode. For a brief follow-up or explicit plain-text request, answer "
@@ -49,7 +49,7 @@ mcp = FastMCP("Berean", instructions=(
     "For Hebrew exegesis inspect OSHB, BDB and MACULA Hebrew where enabled. Explain stems, conjugations, "
     "prefixes, suffixes and clause relationships as relevant. Check unabridged BDB parts against context and cite "
     "the exact part used. Strong numbers are candidate links, never proof of a sense. Distinguish Hebrew numbering "
-    "from English and Septuagint numbering. External readings are user-opened links only. Never retrieve or "
+    "from English and Septuagint numbering. External readings are reader-opened previews or links only. Never retrieve or "
     "analyze external translation text through those links or claim those editions as Berean evidence. "
     "Write one continuous reading with a short heading and kind for each focused section. Let the takeaways alone "
     "tell the story. Start with a concrete discovery in the passage. In each takeaway give the key observation and "
@@ -81,15 +81,24 @@ write = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHin
 # SDK 1.21 FastMCP rejects MIME profiles. Advertise the component through its protocol handlers.
 MIME = "text/html;profile=mcp-app"
 
+# Authorize only Crossway's isolated reading frame. No script or fetch permission.
+FRAME_META={"ui":{"csp":{"frameDomains":["https://www.esv.org"]}},
+            "openai/widgetCSP":{"frame_domains":["https://www.esv.org"],
+                                "resource_domains":[],"connect_domains":[]}}
+
 @mcp._mcp_server.list_resources()
 async def components():
-    return [Resource(uri=URI, name="Berean study desk", mimeType=MIME)]
+    return [Resource(uri=URI, name="Berean study desk", mimeType=MIME,_meta=FRAME_META)]
 
-@mcp._mcp_server.read_resource()
-async def read_component(uri):
-    if str(uri) not in (URI, "ui://berean/study-v11.html", "ui://berean/study-v10.html", "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
+# SDK 1.21's convenience decorator discards per-content metadata.
+async def read_component(request):
+    uri=request.params.uri
+    if str(uri) not in (URI, "ui://berean/study-v12.html", "ui://berean/study-v11.html", "ui://berean/study-v10.html", "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
-    return [ReadResourceContents(content=study_view(),mime_type=MIME)]
+    item=protocol.TextResourceContents(uri=uri,text=study_view(),mimeType=MIME,_meta=FRAME_META)
+    return protocol.ServerResult(protocol.ReadResourceResult(contents=[item]))
+
+mcp._mcp_server.request_handlers[protocol.ReadResourceRequest]=read_component
 
 def study_view() -> str:
     """Interactive Berean study desk."""

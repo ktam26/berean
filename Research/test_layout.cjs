@@ -32,7 +32,9 @@ assert first.get('alternatives'),first
 assert 'takeaway' in first
 settings=server.list_sources()
 settings.pop('coverage',None)
-print(json.dumps(dict(verse=pack(server.study_passage('Luke',4,3,sources=['morphgnt'])),study=pack(study),document=study_export.render_study(study,hosted=True),luke=pack(luke),judges=pack(judges),settings=pack(settings),
+web=dict(study,entries=study['entries']+[dict(source='oshb',book='Psalms',chapter=46,verse=11,number=999,surface='x')])
+print(json.dumps(dict(closed=study_export.render_study(web,hosted=True,reader=True),
+    previews=[study_export.render_study(web,hosted=True,reader=True,preview=str(i)) for i in range(5)],verse=pack(server.study_passage('Luke',4,3,sources=['morphgnt'])),study=pack(study),document=study_export.render_study(study,hosted=True),luke=pack(luke),judges=pack(judges),settings=pack(settings),
     guided=pack(server.show_evidence([r['citation'] for r in records],['The Greek text opens here.', 'Compare this parallel.'])),
     sources=pack(server.show_evidence([r['citation'] for r in records])))))
 `],{encoding:'utf8',maxBuffer:5000000}));
@@ -157,6 +159,64 @@ print(json.dumps(dict(verse=pack(server.study_passage('Luke',4,3,sources=['morph
     await frame.click('#reading>section:first-of-type .fold>summary');
     await check('hebrew');
    }
+  }
+  // Exercise real tap events at narrow widths. Only inspect frame metadata.
+  for(const width of [320,390,1024]){
+    const mobile=width<500;
+    const test=await browser.newPage({viewport:{width,height:850},isMobile:mobile,hasTouch:mobile});
+    const activate=async el=>mobile?el.tap():el.click();
+    const responses=[];
+    test.on('response',r=>{if(r.url().startsWith('https://www.esv.org/crossref/'))responses.push(r.status())});
+    await test.route('https://study.test/**',route=>{
+      const u=new URL(route.request().url()), i=u.searchParams.get('preview');
+      const body=u.pathname==='/widget'?'<style>body{margin:0}iframe{display:block;border:none;width:100%;height:880px}</style><iframe></iframe>':
+        (i===null||i==='off')?fixture.closed:fixture.previews[Number(i)];
+      return route.fulfill({contentType:'text/html',body});
+    });
+    await test.goto('https://study.test/widget');
+    await test.evaluate(([widget,params])=>{
+      const f=document.querySelector('iframe');
+      window.onmessage=({data:m})=>{
+        const send=obj=>f.contentWindow.postMessage({jsonrpc:'2.0',...obj},'*');
+        if(m.method==='ui/initialize')send({id:m.id,result:{protocolVersion:'2026-01-26',hostContext:{theme:'light'}}});
+        if(m.method==='ui/notifications/initialized')send({method:'ui/notifications/tool-result',params});
+      };
+      f.srcdoc=widget;
+    },[html,fixture.study]);
+    const w=test.frames()[1], bar=w.locator('#walkthrough .external-reading');
+    const toggle=bar.locator('.esv-toggle');
+    await toggle.waitFor({timeout:7000});
+    assert.equal(await bar.locator('iframe').count(),0);
+    const checkFrame=async (loc,ref)=>{
+      await loc.waitFor({timeout:5000});
+      assert.equal(decodeURIComponent(await loc.getAttribute('src')),'https://www.esv.org/crossref/'+ref+'/');
+      assert.ok(await loc.evaluate(f=>f.clientWidth>200&&f.getBoundingClientRect().right<=innerWidth+1));
+      assert.equal(await loc.getAttribute('referrerpolicy'),'no-referrer');
+    };
+    for(const ref of ['Luke 4:3','Judges 6','Philippians 2:6']){
+      await bar.locator('select').first().selectOption({label:ref});
+      await activate(toggle);
+      await checkFrame(bar.locator('iframe'),ref);
+      await activate(toggle);
+      assert.equal(await bar.locator('iframe').count(),0);
+    }
+    await activate(toggle);
+    await bar.locator('select').last().selectOption('NIV');
+    assert.equal(await bar.locator('iframe').count(),0);
+    assert.ok(await toggle.isHidden());
+    await test.goto('https://study.test/read');
+    assert.equal(await test.locator('iframe').count(),0);
+    for(const ref of ['Luke 4:3','Judges 6','Philippians 2:6','Psalm 46']){
+      await test.locator('#esv select').selectOption({label:ref});
+      await activate(test.locator('#esv button'));
+      await checkFrame(test.locator('iframe'),ref);
+      await test.waitForLoadState('load',{timeout:9000}).catch(()=>{});
+      await activate(test.getByText('Close',{exact:true}));
+      await test.locator('#esv button').waitFor();
+      assert.equal(await test.locator('iframe').count(),0);
+    }
+    console.log('Crossway routing, resizing and close passed',width,'touch',mobile,'publisher HTTP statuses',JSON.stringify(responses));
+    await test.close();
   }
   await page.setContent(fixture.document);
   for(const width of [320,768]){

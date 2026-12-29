@@ -1,6 +1,7 @@
 """Script-free HTML for reading, sharing and printing a verified Berean study."""
 from html import escape
-from urllib.parse import urlsplit
+from urllib.parse import quote, quote_plus, urlsplit
+import re
 
 
 # A disclosure is a labelled checkbox. Only screen CSS hides the unchecked
@@ -17,6 +18,11 @@ body{margin:auto;padding:2rem clamp(1rem,5vw,3.5rem) 4rem;max-width:52rem;backgr
 header>div{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 .brand{font:bold 1.45rem var(--serif);letter-spacing:-.03em}
 a,label{color:var(--accent);text-underline-offset:.2em}
+.preview iframe{display:block;width:100%;height:248px;border:1px solid var(--line);border-radius:.6rem;background:white;margin:.5rem 0}
+form.screen{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:1rem 0}
+form.screen small{flex-basis:100%;color:var(--muted)}
+form.screen select,form.screen button{font:inherit;padding:.55rem .8rem;min-height:44px;max-width:100%;border:1px solid var(--line);border-radius:.5rem;background:var(--panel);color:var(--ink)}
+form.screen button{background:var(--accent);color:var(--paper);cursor:pointer;font-weight:600}
 #download{border:1px solid var(--line);padding:.65rem 1rem;text-decoration:none;border-radius:.5rem;font-weight:600}
 h1,h2{font:500 1.7rem/1.18 var(--serif);margin:.45rem 0 1rem;text-wrap:balance}
 h1{font-size:clamp(2rem,6vw,3.1rem);margin:2rem 0 1.2rem;letter-spacing:-.025em}
@@ -158,23 +164,63 @@ def _evidence(row, source, uid):
 </div></article>"""
 
 
-def render_study(data, hosted=False):
+BASE_POLICY="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+PREVIEW_POLICY=BASE_POLICY.replace("form-action 'none'", "form-action 'self'; frame-src https://www.esv.org/crossref/")
+
+
+def crossref(data, preview):
+    # Mirror the widget: use chapters for Hebrew to avoid shifted English numbering.
+    refs={}
+    for r in data['entries']:
+        book, chapter, verse = r.get('book'), r.get('chapter'), r.get('verse')
+        if not r.get('surface') or r.get('source') not in ('oshb','morphgnt'):
+            continue
+        if not isinstance(book,str) or not re.fullmatch(r'(?:[1-3] )?[A-Za-z]+(?: [A-Za-z]+)*', book):
+            continue
+        if type(chapter) is not int or not 1 <= chapter <= 150:
+            continue
+        ref=('Psalm' if book=='Psalms' else book)+' '+str(chapter)
+        if r['source']=='morphgnt' and type(verse) is int and verse>0:
+            ref+=':'+str(verse)
+        refs[ref]=None
+    if not refs:
+        return ''
+    choices = {str(i):ref for i,ref in enumerate(refs)}
+    options = ''.join(f'<option value="{i}"{" selected" if preview==i else ""}>{ref}</option>'
+                      for i,ref in choices.items())
+    control = (f'<form class="screen" id="esv" action="#esv" method="get">'
+               f'<select name="preview" aria-label="ESV passage">{options}</select>'
+               '<button type="submit">Preview ESV</button></form>')
+    if preview not in choices:
+        return control
+    ref=choices[preview]
+    url='https://www.esv.org/'
+    return (control + f'<aside class="screen preview"><strong>{ref} · ESV</strong> · '
+            f'<a href="{url}{quote_plus(ref)}/" target="_blank" rel="noopener noreferrer">Read on ESV.org ↗</a> · '
+            '<a href="?preview=off#esv">Close</a>'
+            f'<iframe title="{ref} · ESV" src="{url}crossref/{quote(ref)}/" referrerpolicy="no-referrer" '
+            'sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe></aside>')
+
+
+def render_study(data, hosted=False, *, reader=False, preview=None):
     """Project only shareable fields from server-verified study records into HTML."""
     title = _text(data.get('title') or 'Bible study')
     sources = {s['id']: s for s in data['sources']}
     entries = {row['number']: row for row in data['entries']}
     download = '<a id="download" class="screen" href="?download=1" download>Download HTML</a>' if hosted else ''
+    form = crossref(data,preview) if hosted and reader else ''
+    policy = PREVIEW_POLICY if form else BASE_POLICY
     parts = [f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="{policy}">
 <title>{title} · Berean Study</title><style>{_STYLE}</style></head>
 <body><header><div><span class="brand">Berean Study</span>{download}</div>
 <h1 dir="auto">{title}</h1>
 <p class="screen">Open a numbered reference to read the evidence. Use Print or Save as PDF to include every record. Turn off browser headers and footers to keep the page address private.</p>
-</header><main>"""]
+{form}</header><main>"""]
     used = {}
     for index, section in enumerate(data['sections'], 1):
         kind = _text(section.get('kind')).replace('_', ' ')
