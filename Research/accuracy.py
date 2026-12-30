@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 import corpus
+import versification
 
 
 # OSHB uses slash-separated prefixes, a space before an augmented letter and
@@ -174,8 +175,26 @@ def _label(chapter, start, end):
 
 def passage(db, ids, book, chapter, start, end, numbering='hebrew'):
     """Build a source-restricted predicate. Report gaps in the requested numbering."""
+    if numbering == 'english':
+        if not versification.psalm(book) or start > end:
+            raise ValueError('English numbering requires an ordered Psalm range.')
+        first = versification.native(book, chapter, start)
+        last = versification.native(book, chapter, end)
+        where, args, meta = passage(db, ids, book, chapter, first, last, 'hebrew')
+        # The SQL and edition references remain native. Only request coordinates change.
+        shift = first - start
+        for ref in meta['references']:
+            ref['requested_start'] -= shift
+            ref['requested_end'] -= shift
+        for source, gaps in meta['missing_verses'].items():
+            meta['missing_verses'][source] = [v - shift for v in gaps]
+        meta['numbering'] = 'english'
+        if shift:
+            meta['warnings'].insert(0, f'English Psalm {_label(chapter, start, end)} corresponds to '
+                                       f'Hebrew Psalm {_label(chapter, first, last)}.')
+        return where, args, meta
     if numbering not in ('hebrew', 'source'):
-        raise ValueError("Use numbering='hebrew' or 'source'")
+        raise ValueError("Use numbering='english', 'hebrew' or 'source'")
     key = book.strip().casefold()
     if key == 'psalm':
         key = 'psalms'

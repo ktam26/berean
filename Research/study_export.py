@@ -124,6 +124,8 @@ def _annotations(items):
 def _locator(row, source):
     if row.get('locator'):
         parts = [row['locator']]
+        if row.get('kind') == 'historical':
+            parts.insert(0, row['author'])
         if row.get('title') and row['title'] not in row['locator']:
             parts.insert(0, row['title'])
     else:
@@ -171,6 +173,9 @@ PREVIEW_POLICY=BASE_POLICY.replace("form-action 'none'", "form-action 'self'; fr
 def crossref(data, preview):
     # Mirror the widget: use chapters for Hebrew to avoid shifted English numbering.
     refs={}
+    reading=data.get('reading') or {}
+    if reading and re.fullmatch(r'(?:[1-3] )?[A-Za-z ]+ [0-9]+:[0-9]+(?:–[0-9]+)?',reading.get('label','')):
+        refs[reading['label'].replace('Psalms ', 'Psalm ').replace('–','-')]=None
     for r in data['entries']:
         book, chapter, verse = r.get('book'), r.get('chapter'), r.get('verse')
         if not r.get('surface') or r.get('source') not in ('oshb','morphgnt'):
@@ -179,6 +184,9 @@ def crossref(data, preview):
             continue
         if type(chapter) is not int or not 1 <= chapter <= 150:
             continue
+        if book == reading.get('book') and chapter == reading.get('chapter') and refs:
+            if any((v['native'] if r['source']=='oshb' else v['verse']) == verse for v in reading['verses']):
+                continue
         ref=('Psalm' if book=='Psalms' else book)+' '+str(chapter)
         if r['source']=='morphgnt' and type(verse) is int and verse>0:
             ref+=':'+str(verse)
@@ -222,6 +230,15 @@ def render_study(data, hosted=False, *, reader=False, preview=None):
 <p class="screen">Open a numbered reference to read the evidence. Use Print or Save as PDF to include every record. Turn off browser headers and footers to keep the page address private.</p>
 {form}</header><main>"""]
     used = {}
+    reading = data.get('reading')
+    if reading:
+        parts.append(f'<section><h2>{_text(reading["label"])} · {_text(reading["translation"])}</h2>')
+        for verse in reading['verses']:
+            parts.append(f'<details><summary dir="auto"><sup>{verse["verse"]}</sup> {_text(verse["body"])}</summary>')
+            for word in verse['words']:
+                parts.append(f'<p><bdi>{_text(word["surface"])}</bdi> · {_text(word["grammar"])} · {_text(word["citation"])}</p>')
+            parts.append(f'<small>{_text(verse["locator"])} · {_text(verse["citation"])}</small></details>')
+        parts.append(f'<p>{_text(reading.get("notice",""))}</p><small>{_text(reading.get("attribution",""))}</small></section>')
     for index, section in enumerate(data['sections'], 1):
         kind = _text(section.get('kind')).replace('_', ' ')
         lead=f'<p dir="auto"><strong>{_text(section["takeaway"])}</strong></p>' if section.get('takeaway') else ''

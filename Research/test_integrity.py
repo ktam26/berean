@@ -1,0 +1,67 @@
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import numa
+import server
+import study_export
+from test_emmaus import SCHEMA
+
+
+class Integrity(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(server, "HOME", self.home))
+        self.enterContext(patch.dict(os.environ, dict(BEREAN_HOME=str(self.home),
+                                                     EMMAUS_DB_SOURCE='', EMMAUS_PACKS_DIR='')))
+        with closing(sqlite3.connect(self.home/'bible.db')) as db:
+            db.executescript(SCHEMA+"""
+            INSERT INTO books VALUES(43,'John','John','John',21);
+            INSERT INTO commentaries VALUES(77,'john-gill',43,3,16,17,'A precise phrase.');
+            """)
+        server.configure_sources('Custom', ['emmaus','morphgnt'])
+
+    def test_verified_window(self):
+        r = server.search_history(author='Calvin', reference='Psalm 46:10', commentary=True)['results'][0]
+        key = r['citation']
+        self.assertEqual(server.verify_citation(key)['entries'][0]['body'],r['excerpt'])
+        section = dict(kind='Interpretation', title='The audience', refs=[1],
+                       note='Calvin writes “enemies of the Church”.')
+        with self.assertRaisesRegex(ValueError, 'Quoted wording'):
+            server.show_evidence([key],sections=[section])
+        section['note']='Calvin writes “enemies of the people of God”.'
+        study = server.show_evidence([key],sections=[section])
+        self.assertIn(r['excerpt'], study_export.render_study(study))
+        path = self.home/'changed.json'
+        records = json.loads(numa.DATA.read_text())
+        for row in records:
+            if row['id'] == r['record_id']:
+                row['text'] += ' Extra.'
+        path.write_text(json.dumps(records))
+        with patch.object(numa,'DATA',path):
+            self.assertFalse(server.verify_citation(key)['verified'])
+        self.assertFalse(server.verify_citation(key+'0')['verified'])
+
+    def test_preference_rechecked(self):
+        r = server.search_history(author='Gill', reference='John 3:16', commentary=True)['results'][0]
+        self.assertTrue(server.verify_citation(r['citation'])['verified'])
+        server.configure_sources('Custom',['emmaus'],commentators={'john-gill':'excluded'})
+        self.assertFalse(server.verify_citation(r['citation'])['verified'])
+
+    def test_unavailable_verse_and_selected_translation(self):
+        key=server.emmaus_study('passage',book='John',chapter=3,start=16)['entries'][0]['citation']
+        def study():
+            return server.show_evidence([key], passage='John 3:16-17',
+                    sections=[dict(title='Read', kind='Observation', note='Read both verses.',refs=[1])])
+        self.assertEqual(len(study()['reading']['verses']), 2)
+        server.configure_sources('Custom',['emmaus'],translation='GRK')
+        grk = study()
+        self.assertEqual(grk['reading']['missing'],[17])
+        self.assertEqual(grk['reading']['verses'][0]['body'],'ἠγάπησεν ὁ θεὸς')
+        self.assertFalse(grk['reading']['verses'][0]['words'])
+        self.assertEqual(server.show_evidence(**grk['shareInput'])['reading'],grk['reading'])

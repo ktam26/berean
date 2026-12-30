@@ -52,6 +52,8 @@ def snapshot(store, base, data):
         raise ValueError('Sharing requires hosted storage.')
     # Keep private account state, tokens and unrelated catalog rows out of the file.
     public={k:data[k] for k in ('title','sections','entries','sources')}
+    if data.get('reading'):
+        public['reading'] = data['reading']
     if data.get('external') == 'ESV':
         public['allow_esv_reader']=True
     if len(json.dumps(public,ensure_ascii=False).encode())>1_500_000:

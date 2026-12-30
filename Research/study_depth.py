@@ -166,6 +166,11 @@ def enrich(api, rows, groups):
         if not anchor:
             continue
         book, ch, v = _place(anchor)
+        if anchor['source'] == 'oshb' or anchor.get('translation') == 'HEB':
+            from versification import eng
+            ch, v = eng(book, ch, v)
+            if v is None:
+                continue
         for work in works[:6]:
             key = (work, book, ch, v)
             if key not in cache:

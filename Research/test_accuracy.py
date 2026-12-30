@@ -82,6 +82,20 @@ class IndexTest(unittest.TestCase):
         rows = self.db.execute('SELECT DISTINCT source,book,chapter,verse FROM tokens t WHERE ' + where, args)
         return set(rows), meta
 
+    def test_english_coordinates_with_gaps_and_lxx_split(self):
+        self.add('oshb', 'Psalms', 46, 11)
+        self.add('lxx', 'Psalms', 45, 11)
+        rows, meta = self.lookup('Psalm', 46, 10, 11, numbering='english')
+        self.assertEqual(rows, {('oshb', 'Psalms', 46, 11), ('lxx', 'Psalms', 45, 11)})
+        self.assertEqual(meta['missing_verses'], {'oshb': [11], 'lxx': [11]})
+        self.assertTrue(all(r['requested_start'] == 10 for r in meta['references']))
+        self.add('lxx', 'Psalms', 114, 9)
+        self.add('lxx', 'Psalms', 115, 1)
+        _, meta = self.lookup('Psalms', 116, 9, 10, ids=['lxx'], numbering='english')
+        self.assertEqual([r['requested_start'] for r in meta['references']], [9, 10])
+        with self.assertRaises(ValueError):
+            self.lookup('Psalms', 46, 12, numbering='english')
+
     def test_psalm_coordinates(self):
         self.add('oshb', 'Psalms', 23, 1)
         self.add('lxx', 'Psalms', 22, 1)

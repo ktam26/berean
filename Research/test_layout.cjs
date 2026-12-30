@@ -21,11 +21,13 @@ v2=server.study_passage('Luke',4,2)['tokens']
 rows=forms+[next(t for t in v2 if t['surface']=='πειραζόμενος'),
     next(t for t in judges['tokens'] if t['source']=='oshb'),
     server.study_passage('Philippians',2,6)['tokens'][0],records[1]]
-study=server.show_evidence([r['citation'] for r in rows],title='Luke 4 · A test of sonship',sections=[
+study=server.show_evidence([r['citation'] for r in rows],title='Luke 4 · A test of sonship',passage='Luke 4:2–3',sections=[
     dict(title='Luke 4:3 · If you are the Son',kind='Grammar',note='The conditional uses Εἰ with the indicative εἶ. The command εἰπὲ follows.',takeaway='The challenge begins with a condition and ends with a command.',refs=[1,2,3]),
     dict(title='Luke 4:2 · Testing',kind='Observation',note='πειραζόμενος is a present passive participle.',refs=[4]),
     dict(title='Compare the source records',kind='Context',note='Separate examples for checking multiple editions.',refs=[5,6,7])])
 study['canShare']=True
+assert [v['verse'] for v in study['reading']['verses']]==[2,3]
+assert len(study['reading']['verses'][1]['words'])==17
 first=study['sections'][0]
 assert {study['entries'][i-1]['source'] for i in first['refs']} >= {'macula','abbott-smith','morphgnt'},first
 assert first.get('alternatives'),first
@@ -110,7 +112,26 @@ print(json.dumps(dict(closed=study_export.render_study(web,hosted=True,reader=Tr
     assert.equal(await frame.locator('.study-section details[open]').count(),0);
     assert.equal(await first.locator('.study-tools').count(),1);
     const outside=frame.locator('#walkthrough .external-reading');
-    assert.equal(await outside.locator('a').getAttribute('href'),'https://www.esv.org/Luke+4:3/');
+    const scripture=frame.locator('.scripture');
+    const reading=fixture.study._meta.fullStudy.reading;
+    assert.ok(await scripture.isVisible());
+    assert.match(await scripture.locator('h2').textContent(),/Luke 4:2–3 · BSB/);
+    assert.equal(await scripture.locator('.verse-number').count(),2);
+    assert.ok((await scripture.locator('.credit').textContent()).includes(reading.attribution));
+    for(const v of reading.verses)assert.ok((await scripture.locator('.scripture-text').textContent()).includes(v.body));
+    assert.equal(await scripture.locator('.verse-evidence').count(),0);
+    assert.equal(await outside.locator('a').getAttribute('href'),'https://www.esv.org/Luke+4:2-3/');
+    assert.equal(await outside.locator('select').first().locator('option').filter({hasText:/^Luke 4:[23]$/}).count(),0);
+    await check('scripture');
+    await scripture.locator('.verse-number').last().press('Enter');
+    const strip=scripture.locator('.verse-strip button');
+    assert.equal(await strip.count(),17);
+    await strip.last().click();
+    assert.equal(await scripture.locator('.excerpt').textContent(),'ἄρτος');
+    assert.equal(await scripture.locator('.entry .record').textContent(),reading.verses[1].words.at(-1).citation);
+    await check('scripture-word');
+    await strip.last().press('Escape');
+    assert.equal(await scripture.locator('.verse-evidence').count(),0);
     await outside.locator('select').last().selectOption('NKJV');
     assert.match(await outside.locator('a').getAttribute('href'),/version=NKJV/);
     await check('walkthrough');
@@ -146,6 +167,7 @@ print(json.dumps(dict(closed=study_export.render_study(web,hosted=True,reader=Tr
     await frame.waitForSelector('#studyActions input');
     assert.equal(await page.evaluate(()=>window.sent.citations.length),7);
     assert.equal(await page.evaluate(()=>window.sent.sections.length),3);
+    assert.equal(await page.evaluate(()=>window.sent.passage),'Luke 4:2–3');
     await check('share');
     await show('settings',theme);
     assert.ok(await frame.isHidden('#walkthrough'));
@@ -196,7 +218,11 @@ print(json.dumps(dict(closed=study_export.render_study(web,hosted=True,reader=Tr
       assert.ok(await loc.evaluate(f=>f.clientWidth>200&&f.getBoundingClientRect().right<=innerWidth+1));
       assert.equal(await loc.getAttribute('referrerpolicy'),'no-referrer');
     };
-    for(const ref of ['Luke 4:3','Judges 6','Philippians 2:6']){
+    await activate(w.locator('.scripture .verse-number').first());
+    await activate(w.locator('.scripture .verse-strip button').first());
+    assert.ok(await w.locator('.scripture .entry').isVisible());
+    await activate(w.locator('.scripture .verse-evidence .row button'));
+    for(const ref of ['Luke 4:2-3','Judges 6','Philippians 2:6']){
       await bar.locator('select').first().selectOption({label:ref});
       await activate(toggle);
       await checkFrame(bar.locator('iframe'),ref);
@@ -209,7 +235,7 @@ print(json.dumps(dict(closed=study_export.render_study(web,hosted=True,reader=Tr
     assert.ok(await toggle.isHidden());
     await test.goto('https://study.test/read');
     assert.equal(await test.locator('iframe').count(),0);
-    for(const ref of ['Luke 4:3','Judges 6','Philippians 2:6','Psalm 46']){
+    for(const ref of ['Luke 4:2-3','Judges 6','Philippians 2:6','Psalm 46']){
       await test.locator('#esv select').selectOption({label:ref});
       await activate(test.locator('#esv button'));
       await checkFrame(test.locator('iframe'),ref);

@@ -10,6 +10,23 @@ try {
   html=readFileSync(folder+'/examples.html','utf8');
 } finally {rmSync(folder,{recursive:true});}
 const data=JSON.parse(html.split('\nconst data=')[1].split(';\nconst frame=')[0]);
+// Run the same verification and component metadata path as the host, even
+// without an installed library. This small test edition has no John 3:18.
+const passage=JSON.parse(execFileSync('python3',['-B','-c',`
+from test_emmaus import EmmausTest
+import json
+fixture=EmmausTest()
+fixture.setUp()
+try:
+    import server
+    row=server.emmaus_study("passage",book="John",chapter=3,start=16)["entries"][0]
+    study=server.show_evidence([row["citation"]],title="John 3",passage="John 3:16–18",
+        sections=[dict(title="Read the passage",kind="Observation",note="Read in context.",refs=[1])])
+    result=server.evidence_result(study)
+    print(json.dumps(dict(structuredContent=result.structuredContent,_meta=result.meta)))
+finally:
+    fixture.doCleanups()
+`],{cwd:__dirname,encoding:'utf8'}));
 // Point EMMAUS_DB_SOURCE at an installed core to exercise the actual MCP result schema too.
 const installed=process.env.EMMAUS_DB_SOURCE && JSON.parse(execFileSync('python3',['-c',`
 import json,os,tempfile
@@ -222,6 +239,37 @@ async function run(theme){
   assert.equal(calls.at(-1)[0],'syntax_study');
   assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[1])),{book:'Luke',chapter:2,verse:49});
   assert.match($('#research').textContent,/syntax fixture/);
+  const nativePsalm={...one,source:'oshb',book:'Psalms',chapter:46,verse:11,requested_chapter:46,
+    requested_verse:10,english_verse:10,surface:'הַרְפּוּ'};
+  const mappedPsalm={...withEmmaus,profile:{enabled:['oshb','emmaus','macula']},
+    requested:{book:'Psalms',chapter:46,numbering:'english',start:10,end:10},tokens:[nativePsalm]};
+  tool=(name,args,reply)=>{calls.push([name,args]);reply(result({tokens:[],entries:[]}))};
+  render(result(mappedPsalm));await pause();
+  assert.equal($('#numbering').value,'english');
+  assert.equal($('#title').textContent,'Psalms 46:10');
+  assert.match($('#reading section summary').textContent,/Psalms 46:11/);
+  assert.equal($('#reading .external-reading a').href,'https://www.esv.org/Psalm+46:10/');
+  assert.equal(calls.at(-1)[1].kind,'interlinear');
+  assert.equal(calls.at(-1)[1].start,10);
+  $('#research form button').click();await pause();
+  assert.equal(calls.at(-1)[1].kind,'cross_refs');
+  assert.equal(calls.at(-1)[1].start,10);
+  $('#research details:last-of-type summary').click();await pause();
+  assert.equal(calls.at(-1)[0],'syntax_study');
+  assert.equal(calls.at(-1)[1].verse,11);
+  const greekPsalm={...nativePsalm,source:'lxx',chapter:45,requested_verse:11};
+  render(result({...mappedPsalm,requested:{...mappedPsalm.requested,numbering:'hebrew',start:11,end:11},
+    tokens:[greekPsalm]}));await pause();
+  assert.match($('#reading section summary').textContent,/Psalms 45:11/);
+  assert.equal($('#reading .external-reading a').href,'https://www.esv.org/Psalm+46:10/');
+  assert.equal(calls.at(-1)[1].chapter,46);
+  assert.equal(calls.at(-1)[1].start,10);
+  const prior=calls.length;
+  render(result({...mappedPsalm,requested:{...mappedPsalm.requested,numbering:'hebrew',start:1,end:1},
+    tokens:[{...nativePsalm,verse:1,requested_verse:1,english_verse:null}]}));await pause();
+  assert.equal(calls.length,prior);
+  assert.ok(!$('#reading .external-reading, #research form'));
+  assert.match($('#research').textContent,/No single English verse/);
   console.log(theme,'paging, retry, source numbering, witnesses, Emmaus, syntax OK');
   if(installed){
     tool=(name,a,reply)=>reply(name==='verify_citation'?installed.verify:installed[a.kind]);
@@ -373,6 +421,55 @@ async function run(theme){
   assert.match($('.study-sources .grammar-help').textContent,/hiphil/i);
   render(result({...sample,external:'Off'}));assert.ok(!$('#walkthrough .external-reading'));
   render(result({...sample,entries:[{...heb,source:'lxx'}]}));assert.ok(!$('#walkthrough .external-reading'));
+  render(passage);
+  assert.match($('.scripture h2').textContent,/John 3:16–18 · BSB/);
+  assert.equal(d.querySelectorAll('.scripture .verse-number').length,2);
+  assert.match($('.scripture-text').textContent,/For God so loved the world.*For God did not send/);
+  assert.match($('.scripture .credit').textContent,/Berean Standard Bible.*BSB.*CC0/);
+  assert.match($('.scripture .gap').textContent,/18 unavailable/);
+  assert.match($('.scripture .notice').textContent,/18/);
+  assert.equal($('#walkthrough .external-reading a').href,'https://www.esv.org/John+3:16-18/');
+  assert.ok(!$('.verse-evidence'));
+  $('.verse-number').click();
+  assert.match($('.verse-evidence').textContent,/No original-language words/);
+  assert.equal($('.verse-evidence .record').textContent,passage._meta.fullStudy.reading.verses[0].citation);
+  const psalter={label:'Psalms 46:10–11',translation:'HEB',direction:'rtl',book:'Psalms',chapter:46,
+    start:10,end:11,source:'oshb',verses:[10,11].map(verse=>({verse,native:verse+1,words:[heb],
+      body:heb.surface,locator:'HEB · Psalms 46:'+(verse+1),citation:'sample-'+verse}))};
+  render(result({...sample,reading:psalter}));
+  assert.equal($('.scripture-text').dir,'rtl');
+  assert.equal($('#walkthrough .external-reading select').options.length,1);
+  $('#walkthrough .esv-toggle').click();
+  assert.equal($('#walkthrough iframe').src,'https://www.esv.org/crossref/Psalm%2046%3A10-11/');
+  const [v10,v11]=d.querySelectorAll('.verse-number');
+  v10.click();
+  assert.match($('.verse-evidence .row').textContent,/Psalms 46:11/);
+  assert.equal($('.verse-evidence .verse-strip').dir,'rtl');
+  $('.verse-evidence .verse-strip button').click();
+  assert.equal($('.verse-evidence .excerpt').textContent,heb.surface);
+  assert.match($('.verse-evidence .entry').textContent,/hiphil/);
+  v11.click();
+  assert.equal(v10.getAttribute('aria-expanded'),'false');
+  assert.equal(v11.getAttribute('aria-expanded'),'true');
+  assert.equal(d.querySelectorAll('.verse-evidence').length,1);
+  $('.verse-evidence .row button').click();
+  assert.equal(d.activeElement,v11);
+  assert.ok(!$('.verse-evidence'));
+  const history={kind:'historical',source:'history',number:1,author:'John Calvin',title:'Commentary',
+    context:'Edition context',locator:'Psalm 46:10',body:'Text <b>as supplied</b>.',citation:'history:example',
+    url:'https://bible.helloao.org/api/c/john-calvin/PSA/46.json',edition:'Public domain edition'};
+  render(result({...sample,entries:[history]}));
+  $('.study-sources summary').click();await pause();await pause();
+  assert.match($('.evidence-group').textContent,/Historical source.*John Calvin/);
+  assert.equal($('.entry blockquote').textContent,history.body);
+  assert.match($('.entry').textContent,/Edition context.*Public domain edition/);
+  assert.equal($('.entry a').href,history.url);
+  render(result({kind:'history',status:'found',results:[{...history,origin:'edition',excerpt:history.body,
+    quote_check:'Exact match in excerpt'},{...history,excerpt:'Second',url:'https://bible.helloao.org/other'}]}));
+  assert.match($('#history').textContent,/Historical commentary excerpt.*Exact match in excerpt/);
+  assert.doesNotMatch($('#history').textContent,/Emmaus/);
+  assert.equal(d.querySelectorAll('#history a').length,1);
+  assert.equal($('#history a').href,history.url);
   const setup={sources:[{id:'emmaus',title:'Emmaus',translations:['BSB','KJV'],guides:true,commentators:['john-gill','lightfoot']}],
     tokens:[],setup:true,profile:{configured:false,preset:'Custom',enabled:['emmaus'],translation:'BSB'}};
   render({structuredContent:setup});

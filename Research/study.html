@@ -289,6 +289,7 @@ header{justify-content:flex-start}
 .study-section .entry .info{font-size:14px;line-height:1.6}
 .study-section .entry .info small{padding-top:1px}
 .study-section .entry .syntax-line{display:block;padding:6px 0;font:14px/1.65 system-ui,sans-serif;white-space:normal;unicode-bidi:isolate}
+.entry blockquote.body{font:19px/1.55 var(--serif);border-inline-start:2px solid var(--g);padding-inline-start:14px;margin:12px 0}
 .syntax-line+.syntax-line{border-top:1px solid var(--rule)}
 @media(max-width:420px){
  .study-section .entry .info{display:block}
@@ -300,7 +301,7 @@ header{justify-content:flex-start}
 #studyActions button{min-height:44px}
 .verse-explorer>summary{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:6px 4px;font-weight:600}
 .verse-explorer select{display:block;width:100%;min-height:44px;font-size:16px}
-.verse-explorer .verse-strip{display:flex;flex-wrap:wrap;gap:2px 4px;margin:8px 0}
+.verse-strip{display:flex;flex-wrap:wrap;gap:2px 4px;margin:8px 0}
 .verse-strip button{font:22px/1.45 var(--serif);padding:4px 5px;min-height:44px;min-width:32px;overflow-wrap:anywhere;background:transparent;border:0;color:var(--ink)}
 .verse-strip button:is(:hover,[aria-pressed=true]){background:var(--wash);box-shadow:inset 0 -2px var(--g);color:var(--g)}
 .verse-explorer small[role=status]{display:block;margin:5px 0}
@@ -318,6 +319,18 @@ header{justify-content:flex-start}
 #walkthrough .study-section{padding-block:20px 12px}
 #walkthrough .study-section>.takeaway{font-size:clamp(16px,2.7vw,18px);line-height:1.62;margin-bottom:4px}
 #walkthrough .source-stack .reference>summary:focus{outline:2px solid var(--g)}
+.scripture{margin:16px 0 0;padding:clamp(14px,3vw,24px);background:var(--paper);border-radius:12px}
+.scripture h2{margin:0;color:var(--g);font:600 14px/1.5 system-ui,sans-serif;letter-spacing:.2px;text-transform:none}
+.scripture-text{margin:10px 0;max-width:65ch;font:clamp(20px,3vw,23px)/1.65 var(--serif);white-space:pre-line}
+.scripture-text[dir=rtl]{font-size:clamp(24px,4vw,30px);line-height:1.9}
+.scripture .verse-number{display:inline-block;padding:0 4px;min-width:25px;min-height:26px;border:0;background:transparent;vertical-align:.32em;color:var(--g);font:650 13px/1.4 system-ui,sans-serif}
+.scripture .verse-number:is(:hover,[aria-expanded=true]){background:var(--g);color:var(--card)}
+.scripture .gap{color:var(--mut);font:italic 15px/1.5 system-ui,sans-serif}
+.verse-evidence{margin:12px 0;padding:12px;background:var(--card);border-radius:8px;white-space:normal;font:14px/1.5 system-ui,sans-serif}
+.verse-evidence .row button{padding:6px 8px;min-height:36px}
+.verse-evidence .row b{color:var(--g)}
+.verse-evidence .verse-strip:empty{display:none}
+.scripture>small,#history article>small{display:block;margin-top:5px}
 .external-reading{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:12px 0 6px}
 .external-reading select,.external-reading a{font:500 14px system-ui,sans-serif;min-height:44px;max-width:100%;color:var(--g)}
 .external-reading select{padding:5px;background:var(--panel)}
@@ -372,7 +385,7 @@ header{justify-content:flex-start}
 <label>Chapter<input id="chapter" required type="number" min="1" max="151"></label>
 <label>From<input id="start" required type="number" min="1" max="176"></label>
 <label>To<input id="end" type="number" min="1" max="176"></label>
-<label id="numbering-choice" hidden>Numbering<select id="numbering"><option value="hebrew">Hebrew</option><option value="source">Per source</option></select></label>
+<label id="numbering-choice" hidden>Numbering<select id="numbering"><option value="english">English</option><option value="hebrew">Hebrew</option><option value="source">Per source</option></select></label>
 <button type="submit">Study</button>
 </form>
 <p role="status" id="status">Connecting to Berean…</p>
@@ -613,6 +626,7 @@ const used=new Map();
 const reference=t=>t.book+' '+t.chapter+':'+t.verse;
 const shortName=id=>names[id]||id;
 function dictionaryLabel(e) {
+  if (e.kind==='historical') return [e.author,e.locator].filter(Boolean).join(' · ');
   if (e.source==='macula') return [e.title,e.locator].filter(Boolean).join(' · ');
   if (e.locator) return e.locator;
   if (e.source==='bdb' && e.sense && e.sense!=='entry outline') return 'BDB unabridged · '+e.sense;
@@ -627,7 +641,8 @@ function button(label,handler,cls) {
 }
 function rawDetails(row) {
   const holder=el('div',null,'raw');
-  if (row.url) holder.append(rawLink(row.url));
+  if (row.kind==='historical') historyLink(holder,row.url,'View source',row.title);
+  else if (row.url) holder.append(rawLink(row.url));
   if (row.citation) {
     const id=el('details',null,'identifier');
     id.append(el('summary','Record ID'),el('code',row.citation,'record'));
@@ -762,10 +777,11 @@ function entryContent(rows) {
     block.append(el('strong',first.title||first.lemma));
     for (const row of rows) {
       const part=el('article');
-      const body=el('p',row.body??row.text,'body');
+      const body=el(row.kind==='historical'?'blockquote':'p',row.body??row.text,'body');
       body.dir=row.direction==='rtl'?'rtl':'auto';
       if (row.language) body.lang=row.language;
       part.append(el('small',dictionaryLabel(row)),body);
+      if (row.kind==='historical' && row.context) part.append(el('small',row.context,'source-note'));
       if (row.source==='macula' && current?.data.sections?.length && row.body) {
         body.dir='ltr';
         body.replaceChildren(...row.body.split('\n').map((line,i)=>el('span',(i?'\n':'')+line,'syntax-line')));
@@ -1029,7 +1045,7 @@ const researchKinds={
   search:'Search a translation',dictionary:'Bible dictionary',topics:'Topics',strongs:'Strong’s',occurrences:'KJV occurrences',
   morphology:'Morphology',plans:'Reading plans',chapter_guide:'Chapter guide',book_guide:'Book guide'
 };
-function research(verse) {
+function research(verse,native) {
   const panel=el('details',null,'fold');
   const form=el('form',null,'tools'), output=el('div');
   function input(label,tag) {
@@ -1075,14 +1091,17 @@ function research(verse) {
   form.onsubmit=event=>{
     event.preventDefault();
     const args={kind:kind.value};
-    if (['cross_refs','commentary','passage'].includes(args.kind))
-      Object.assign(args,{book:verse.book,chapter:verse.chapter,start:verse.number,end:verse.number});
     if (query.required) args.query=query.value.trim();
     if (args.kind==='commentary'&&author.value)args.query=author.value;
     if (args.kind.endsWith('_guide'))args.book=verse.book;
     if (args.kind==='chapter_guide')args.chapter=verse.chapter;
     if (args.kind==='plans') args.query=plan.value;
     if (!translation.parentNode.hidden) args.translation=translation.value.trim().toUpperCase()||'BSB';
+    if (['cross_refs','commentary','passage'].includes(args.kind)) {
+      const place=args.translation==='HEB'?native:verse;
+      if (!place) return output.replaceChildren(el('p','No Hebrew reference is available for this verse.'));
+      Object.assign(args,{book:place.book,chapter:place.chapter,start:place.number,end:place.number});
+    }
     records(output,'emmaus_study',args);
   };
   panel.append(el('summary','Emmaus research · '+verse.label),form,output);
@@ -1118,23 +1137,104 @@ function notes(data) {
     block.append(coverage);
   }
 }
+// Keep the text continuous. Only build the selected verse's evidence on demand.
+function scriptureReading(reading) {
+  const {book,chapter,translation,source,verses}=reading;
+  const section=el('section',null,'scripture'), text=el('div',null,'scripture-text');
+  section.append(el('h2',reading.label+' · '+translation));
+  text.dir=reading.direction==='rtl'?'rtl':'ltr';
+  const language=source==='oshb'?'Hebrew':'Greek';
+  const evidence=el('div',null,'verse-evidence');
+  evidence.dir='ltr';
+  evidence.id='verseEvidence';
+  let active;
+  function close() {
+    if (!active) return;
+    active.setAttribute('aria-expanded','false');
+    evidence.remove();
+    active=null;
+  }
+  function inspect(v,control) {
+    const collapse=control===active;
+    close();
+    if(collapse) return;
+    active=control;
+    control.setAttribute('aria-expanded','true');
+    const head=el('div',null,'row'), strip=el('div',null,'verse-strip'), detail=el('div');
+    const nativeChapter=v.native_chapter??chapter;
+    const label=shortName(source)+' · '+book+' '+nativeChapter+':'+v.native;
+    head.append(el('b',v.words.length?label:v.locator),button('Close',()=>{close();control.focus()}));
+    detail.setAttribute('aria-live','polite');
+    evidence.replaceChildren(head,strip,detail);
+    if(v.words.length) {
+      strip.dir=source==='oshb'?'rtl':'ltr';
+      for(const token of v.words) {
+        const wordButton=button(token.surface,()=>{
+          for(const other of strip.children) other.setAttribute('aria-pressed',String(other===wordButton));
+          detail.replaceChildren(entryContent([{...token,source,book,chapter:nativeChapter,verse:v.native}]));
+        });
+        wordButton.lang=source==='oshb'?'he':'grc';
+        wordButton.setAttribute('aria-label',token.surface+' · '+token.position);
+        wordButton.setAttribute('aria-pressed','false');
+        strip.append(wordButton);
+      }
+      detail.append(el('small','Select a word to see its grammar and source.'));
+    } else detail.append(el('small','No original-language words are available for this verse.'));
+    const record=el('details',null,'reference');
+    record.append(el('summary',v.words.length?v.locator:'Translation source'),verifyButton(v),rawDetails(v));
+    evidence.append(record);
+    control.parentNode.after(evidence);
+  }
+  evidence.onkeydown=event=>{
+    if(event.key==='Escape'){active.focus();close();}
+  };
+  const lines=new Map(verses.map(v=>[v.verse,v]));
+  if(verses.length) {
+    for(let n=reading.start;n<=reading.end;n++) {
+      const v=lines.get(n);
+      if(!v) {
+        text.append(el('span','['+n+' unavailable] ','gap'));
+        continue;
+      }
+      const line=el('span'), control=button(String(n),()=>inspect(v,control),'verse-number');
+      control.setAttribute('aria-label',book+' '+chapter+':'+n+' · '+(v.words.length?language+' words':'Verse source'));
+      control.setAttribute('aria-expanded','false');
+      line.append(control,'\u2060'+v.body);
+      text.append(line,' ');
+    }
+    section.append(text);
+    if(verses.some(v=>v.words.length))
+      section.append(el('small','Select a verse number to explore the '+language+'.'));
+    const credit=[reading.edition,reading.attribution,reading.license].filter(Boolean);
+    section.append(el('small',[...new Set(credit)].join(' · '),'credit'));
+  }
+  if(reading.notice) section.append(el('small',reading.notice,'notice'));
+  return section;
+}
 // Send only the chosen Scripture reference to the external reader, on click.
-function externalReading(target,rows,preferred='ESV') {
+function externalReading(target,rows,preferred='ESV',reading) {
   const versions=['ESV','NIV','NASB','NKJV','CSB','NLT'];
   if(!versions.includes(preferred)) return;
   const refs=new Set();
+  const chapter=(book,n)=>book.replace(/^Psalms?$/i,'Psalm')+' '+n;
+  const primary=reading && chapter(reading.book,reading.chapter);
+  if(primary) refs.add(primary+':'+reading.start+(reading.end>reading.start?'-'+reading.end:''));
   for(const r of rows){
-    if(!['oshb','morphgnt'].includes(r.source) || !r.surface ||
+    if(!(['oshb','morphgnt'].includes(r.source) || (r.source==='lxx' && Number.isInteger(r.english_verse))) ||
+       !r.surface || r.english_verse===null ||
        !/^(?:[1-3] )?[a-zA-Z ]+$/.test(r.book||'') || !Number.isInteger(r.chapter) || r.chapter<1) continue;
-    // English and Hebrew verse numbers can differ, especially in Psalms.
-    const book=r.book.replace(/^Psalms?$/i,'Psalm');
-    refs.add(book+' '+r.chapter+(r.source==='morphgnt' && Number.isInteger(r.verse)?':'+r.verse:''));
+    // Unmapped legacy Hebrew citations can safely open only the chapter.
+    const place=chapter(r.book,r.english_chapter??(r.source==='lxx'?r.requested_chapter:null)??r.chapter);
+    const n=r.english_verse??(r.source==='morphgnt'?r.verse:undefined);
+    if(place===primary && (n==null || (n>=reading.start && n<=reading.end))) continue;
+    refs.add(place+(Number.isInteger(n)?':'+n:''));
   }
   if(!refs.size)return;
   const bar=el('div',null,'external-reading'), picker=el('select'), edition=el('select');
   picker.setAttribute('aria-label','External passage');
   edition.setAttribute('aria-label','External translation');
   for(const ref of refs) picker.append(new Option(ref,ref));
+  picker.hidden=!!primary && refs.size===1;
   for(const version of versions) edition.append(new Option(version,version));
   edition.value=preferred;
   const link=el('a','Read ↗'), fallback=el('small');
@@ -1219,19 +1319,32 @@ function read() {
   for (const tokens of groups.values()) $('reading').append(edition(tokens));
   const r=current.data.requested;
   if (!groups.size) $('reading').append(el('p',current.incomplete?'Passage still incomplete.':'No words returned by the selected passage sources for '+verse.label+'.'));
-  if (hasEmmaus()) {
+  // Preserve navigation and evidence coordinates. Emmaus uses English references,
+  // while MACULA and the HEB edition need Hebrew verse numbers.
+  const psalm=/^psalms?$/i.test(verse.book);
+  const hebrew=verse.tokens.find(t=>t.source==='oshb');
+  const native=hebrew?{book:hebrew.book,chapter:hebrew.chapter,number:hebrew.verse,label:reference(hebrew)}:
+    psalm && r?.numbering==='english'?null:verse;
+  const mapped=hebrew||verse.tokens.find(t=>t.english_verse!==undefined);
+  const number=mapped?.english_verse!==undefined?mapped.english_verse:
+    psalm && r?.numbering!=='english'?null:verse.number;
+  const chapter=mapped?.english_chapter??mapped?.requested_chapter??verse.chapter;
+  if (hasEmmaus() && number!==null) {
+    const english={book:verse.book,chapter,number,label:verse.book+' '+chapter+':'+number};
     if (!verse.tokens.some(t=>t.source==='emmaus')) {
       const auto=r && r.chapter<=150 && (!r.sources||r.sources.includes('emmaus')) && profile.levels?.emmaus!=='request';
-      interlinear(verse,auto);
+      interlinear(english,auto);
     }
-    research(verse);
+    research(english,native);
+  } else if(hasEmmaus()) {
+    $('research').append(el('small','No single English verse is mapped here. Emmaus lookups are unavailable.','source-note'));
   }
-  if (profile.enabled?.includes('macula') && !document.documentElement.hasAttribute('data-sample')) {
+  if (native && profile.enabled?.includes('macula') && !document.documentElement.hasAttribute('data-sample')) {
     const panel=el('details',null,'fold'), output=el('div');
-    panel.append(el('summary','MACULA syntax · '+verse.label),output);
+    panel.append(el('summary','MACULA syntax · '+native.label),output);
     panel.ontoggle=()=>{
       if (panel.open && !output.childElementCount)
-        records(output,'syntax_study',{book:verse.book,chapter:verse.chapter,verse:verse.number});
+        records(output,'syntax_study',{book:native.book,chapter:native.chapter,verse:native.number});
     };
     $('research').append(panel);
   }
@@ -1292,7 +1405,7 @@ function display(study) {
     const first=verses[0];
     $('book').value=first.book;
     $('book').oninput();
-    $('numbering').value=r?.numbering||'hebrew';
+    $('numbering').value=$('numbering-choice').hidden?'english':r?.numbering||'hebrew';
     $('chapter').value=first.chapter;
     $('start').value=first.number;
     $('end').value=verses.at(-1).number;
@@ -1314,6 +1427,7 @@ function display(study) {
 }
 function evidenceType(row) {
   if (row.unavailable) return 'Unavailable citations';
+  if (row.kind==='historical') return 'Historical source';
   if (row.source==='macula' || row.kind==='syntax') return 'Syntax';
   if (['lxx','swete'].includes(row.source)) return 'Old Testament · Septuagint';
   if (row.surface || row.kind==='morphology') {
@@ -1341,8 +1455,7 @@ function studySource(row) {
   source.firstElementChild.append(label);
   return source;
 }
-// Walkthrough citations identify words, not a continuous text. Always fetch
-// the cited edition in its own numbering before offering the whole reading.
+// Supplement the main reading with each cited edition in its own numbering.
 function exploreVerses(section,byNumber) {
   if (document.documentElement.hasAttribute('data-sample')) return null;
   const choices=new Map();
@@ -1553,8 +1666,9 @@ function historyLink(tools,url,label,title) {
   let dest;
   try { dest=new URL(url); } catch { return; }
   const release=dest.hostname==='github.com' && /^\/helioryn\/emmaus\/releases(?:\/|$)/.test(dest.pathname);
+  const edition=dest.hostname==='bible.helloao.org' && dest.pathname.startsWith('/api/c/');
   if(dest.protocol!=='https:' || dest.username || dest.password || dest.port ||
-     !(release || ['numabible.com','ccel.org','www.ccel.org','www.gutenberg.org','www.spurgeon.org'].includes(dest.hostname))) return;
+     !(release || edition || (dest.hostname==='archive.spurgeon.org' && dest.pathname.startsWith('/treasury/')) || ['numabible.com','ccel.org','www.ccel.org','www.gutenberg.org','www.spurgeon.org'].includes(dest.hostname))) return;
   if(release) label='Source edition';
   const link=el('a',label+' ↗');
   link.href=dest.href;
@@ -1581,11 +1695,14 @@ function historyReading(data) {
   heading.append(el('h1','Historical sources'),el('small',filters.join(' · ')));
   section.append(heading);
   if(data.matched_query && data.matched_query!==data.query) section.append(el('p','Matched “'+data.matched_query+'”','notice'));
+  if(data.status==='found' && data.message && ['partial','catalog_only'].includes(data.coverage?.status))
+    section.append(el('p',data.message,'notice'));
   if(data.status!=='found' || !data.results?.length) {
     const excluded=data.status==='excluded';
-    section.append(el('h2',excluded?'Commentary excluded':'No matching source'));
+    const unavailable=data.status==='unavailable' || data.coverage?.status==='absent';
+    section.append(el('h2',excluded?'Commentary excluded':unavailable?'Source unavailable':'No matching source'));
     if(data.message) section.append(el('p',data.message,'notice'));
-    section.append(el('p',excluded?'To include commentary, choose “On request” in study preferences.':'Try a shorter phrase, a surname or a single verse.','notice'));
+    if(!unavailable) section.append(el('p',excluded?'To include commentary, choose “On request” in study preferences.':'Try a shorter phrase, a surname or a single verse.','notice'));
   } else for(const row of data.results) {
     const article=el('article'), tools=el('div',null,'study-tools');
     article.append(el('h2',row.author),el('cite',row.title),el('small',row.locator));
@@ -1597,6 +1714,9 @@ function historyReading(data) {
       const quote=el('blockquote',row.excerpt);
       quote.dir='auto';
       article.append(quote);
+      const origin={curated:'Selected historical excerpt',edition:'Historical commentary excerpt',emmaus:'Emmaus commentary excerpt'}[row.origin];
+      if(origin) article.append(el('small',origin+(row.truncated?' · Partial entry':'')));
+      if(row.quote_check) article.append(el('small',[row.quote_check,row.quote_scope && 'Checked against the '+row.quote_scope].filter(Boolean).join(' · ')));
       if(row.references?.length) {
         const label=row.reference_kind==='editorial'?'Editorial parallel':
           row.reference_kind==='commentary'?'Commentary':
@@ -1606,10 +1726,13 @@ function historyReading(data) {
     }
     if(relation.textContent) article.append(relation);
     const context=!catalog && row.context;
-    if(context || row.license) {
+    if(context || row.license || row.edition) {
       const info=el('details');
       info.append(el('summary',context?'Context':'Source details'));
       if(context) info.append(el('p',context));
+      if(row.edition) info.append(el('p',row.edition));
+      if(!catalog && row.verification) info.append(el('p',row.verification));
+      if(!catalog && row.citation) info.append(verifyButton(row));
       if(row.license) {
         const rights=row.license==='pd'?'Public domain':row.license==='cc0'?'CC0':row.license;
         info.append(el('small',rights+(catalog?' · Catalog metadata only':'')));
@@ -1650,7 +1773,8 @@ function render(result) {
     if (data.walkthrough && data.sections?.length) {
       if (data.title) notes.append(el('h1',data.title));
       const byNumber=new Map(rows.map(row=>[row.number,row]));
-      externalReading(notes,data.sections.flatMap(s=>s.refs.map(i=>byNumber.get(i)).filter(Boolean)),data.external);
+      if(data.reading) notes.append(scriptureReading(data.reading));
+      externalReading(notes,data.sections.flatMap(s=>s.refs.map(i=>byNumber.get(i)).filter(Boolean)),data.external,data.reading);
       for (const section of data.sections) notes.append(studySection(section,byNumber));
       const actions=el('div');
       actions.id='studyActions';

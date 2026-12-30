@@ -7,6 +7,7 @@ import unicodedata
 
 import accuracy
 import emmaus
+import versification
 
 TEXTS = ('morphgnt', 'oshb', 'lxx', 'swete')
 
@@ -115,8 +116,12 @@ def context(db,source,book,chapter,start,end,include_refs):
                        'Read both source passages before proposing an echo. Distinguish historical setting and later reception.',
                        'State a competing reading and identify which words would support it.'])
     if include_refs and source in ('morphgnt','oshb'):
+        eng_ch, first, last = versification.span(meta['book'], chapter, start, end)
+        if first is None or last is None:
+            out['reference_note'] = 'No matching English verse range for this heading or passage.'
+            return out
         try:
-            refs=emmaus.query('cross_refs',book=meta['book'],chapter=chapter,start=start,end=end,limit=10)
+            refs=emmaus.query('cross_refs',book=meta['book'],chapter=eng_ch,start=first,end=last,limit=10)
         except ValueError:
             out['reference_note']='No comparable Emmaus reference available. Check chapter and verse numbering.'
             return out

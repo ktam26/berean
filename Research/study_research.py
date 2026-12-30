@@ -4,6 +4,7 @@ import re
 
 import preferences
 import research
+import versification as vs
 
 
 def _fields(row, keys):
@@ -130,8 +131,11 @@ def _related(api, book, chapter, sample, groups, tokens, source, out):
     # Query by verse. A single Emmaus range page can contain only the first verse.
     refs = []
     for v in sample:
+        eng_ch, english = vs.eng(book, chapter, v)
+        if english is None:
+            continue
         try:
-            page = api.emmaus_study('cross_refs', book=book, chapter=chapter, start=v,
+            page = api.emmaus_study('cross_refs', book=book, chapter=eng_ch, start=english,
                                      limit=8, requested=False)
         except ValueError as exc:
             out['limitations'].append('Cross-reference coverage unavailable: '+str(exc))
@@ -153,7 +157,11 @@ def _related(api, book, chapter, sample, groups, tokens, source, out):
         # A range endpoint may be in another chapter. Read only the recorded start.
         if ch > 151 or first > 176 or not ch or not first:
             continue
-        page = api.study_passage(target, ch, first)
+        try:
+            ch, native_start = vs.mt(target, ch, first)
+        except ValueError:
+            continue
+        page = api.study_passage(target, ch, native_start)
         if 'next_offset' in page:
             continue
         right = page['tokens']
@@ -188,7 +196,7 @@ def _related(api, book, chapter, sample, groups, tokens, source, out):
         out['limitations'].append('Emmaus links are candidates in its own numbering. Only target starts are checked. Shared lemmas alone cannot establish quotation or dependence.')
 
 
-def gather(api, book, chapter, start, end=None, verse=None, word=None):
+def gather(api, book, chapter, start, end=None, verse=None, word=None, numbering="auto"):
     """Collect a passage and selected evidence under the current reader's automatic permissions."""
     end = start if end is None else end
     if verse is not None and not start <= verse <= end:
@@ -198,6 +206,17 @@ def gather(api, book, chapter, start, end=None, verse=None, word=None):
             raise ValueError('Choose a verse and a one-based word position.')
         verse = start if verse is None else verse
 
+    if numbering == 'auto':
+        numbering = 'english'
+    if numbering not in ('hebrew', 'english'):
+        raise ValueError('Choose auto, hebrew or english numbering.')
+    requested_chapter, requested_start, requested_end = chapter, start, end
+    if numbering == 'english':
+        chapter, start, end = vs.span(book, chapter, start, end, to_native=True)
+        if verse is not None:
+            verse += start - requested_start
+    offset = start - requested_start if numbering == 'english' else vs.heading(book, chapter)
+
     page, tokens = _read(api, book, chapter, start, end)
     p = page['profile']
     active = api.active(p)
@@ -205,6 +224,23 @@ def gather(api, book, chapter, start, end=None, verse=None, word=None):
     out = dict(passage=dict(book=book, chapter=chapter, start=start, end=end),
                verses=[], questions=[], lexical=[], grammar_landmarks=[], syntax=[], cross_references=[], parallels=[],
                commentary=[], limitations=limits, guidance=p['guidance'])
+    if vs.psalm(book):
+        out['passage'].update(numbering=numbering, hebrew_start=start, hebrew_end=end)
+        if offset:
+            limits.append(f'Psalm {chapter} has {offset} Hebrew heading verse(s). '
+                          'Native citations, syntax, question wording and study_passage use edition numbers. '
+                          'Use numbering="hebrew" to study heading verses explicitly.')
+        if numbering == 'english':
+            out['passage'].update(start=start-offset, end=end-offset)
+        if chapter == 13 and start <= 6 <= end:
+            limits.append('Hebrew Psalm 13:6 combines English 13:5–6. No unique English verse for cross-references.')
+    elif chapter != requested_chapter or offset:
+        out['passage'].update(chapter=requested_chapter,start=requested_start,end=requested_end,
+                              hebrew_chapter=chapter,hebrew_start=start,hebrew_end=end)
+        limits.append(f'English coordinates correspond to Hebrew {book} {chapter}:{start}–{end}. '
+                      'Check Greek coordinates independently.')
+    elif any(t['source'] in ('oshb', 'lxx', 'swete') for t in tokens):
+        limits.append('Outside Psalms the Greek numbering is edition-specific. Verify the wording before aligning verses.')
     available = {t['source'] for t in tokens if t['source'] in active}
     if not available:
         limits.append('No original text in automatically permitted coverage for this passage.')
@@ -222,6 +258,15 @@ def gather(api, book, chapter, start, end=None, verse=None, word=None):
                           missing_verses=page['missing_verses'].get(source, []),
                           focus_verse=verse, focus_word=word)
     out['verses'] = [_line(row) for row in groups.values()]
+    if vs.psalm(book) or offset or chapter != requested_chapter:
+        for line in out['verses']:
+            line['hebrew_verse'] = line['requested_verse']
+            line['english_chapter'], line['english_verse'] = vs.eng(book, chapter, line['hebrew_verse'])
+            if numbering == 'english':
+                line['requested_verse'] = line['english_verse']
+        if numbering == 'english':
+            out['passage']['focus_verse'] = verse-offset if verse is not None else None
+            out['passage']['missing_verses'] = [v-offset for v in out['passage']['missing_verses']]
     out['grammar_landmarks'] = _grammar(words, verse)
     import study_questions
     scoped=[t for t in words if verse is None or t['requested_verse']==verse]
@@ -231,7 +276,7 @@ def gather(api, book, chapter, start, end=None, verse=None, word=None):
     if not any(row['entries'] for row in out['lexical']):
         limits.append('No exact permitted dictionary evidence for the selected forms.')
     sample = _sample(groups, verse)
-    out['sampled_verses'] = sample
+    out['sampled_verses'] = [v-offset for v in sample] if numbering == 'english' else sample
     if 'macula' in active and source in ('morphgnt', 'oshb'):
         for v in sample[:3]:
             result = api.syntax_study(book, chapter, v)
@@ -244,14 +289,15 @@ def gather(api, book, chapter, start, end=None, verse=None, word=None):
         _related(api, book, chapter, sample, groups, tokens, source, out)
     if not out['cross_references']:
         limits.append('No permitted cross-references retrieved for the sampled verses.')
-    if preferences.permitted(p, 'commentary', False):
+    eng_ch, first, last = vs.span(book, chapter, verse or start, verse or end)
+    if first and last and preferences.permitted(p, 'commentary', False):
         core = next(s for s in page['sources'] if s['id'] == 'emmaus')
         works = [w for w in core['commentators'] if preferences.permitted(p, 'commentary', False, w)]
         works.sort(key=lambda w: p['commentators'].get(w, p['collections']['commentary']) == 'secondary')
         for work in works[:6]:
             try:
-                result = api.emmaus_study('commentary', query=work, book=book, chapter=chapter,
-                                          start=verse or start, end=verse or end, limit=1, requested=False)
+                result = api.emmaus_study('commentary', query=work, book=book, chapter=eng_ch,
+                                          start=first, end=last, limit=1, requested=False)
             except ValueError:
                 break
             out['commentary'].extend(_excerpt(r, 'body', 700) for r in result.get('entries', [])[:1])
