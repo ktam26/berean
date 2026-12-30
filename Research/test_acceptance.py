@@ -75,8 +75,15 @@ class InstalledStudy(unittest.TestCase):
                 self.assertEqual(verified['entries'][0]['body'], row['excerpt'])
                 self.assertTrue(row['url'].startswith('https://'))
                 self.assertTrue(row['locator'])
-        miss = server.search_history(author='Calvin', reference='Psalm 46:10',
-                                     commentary=True, exact_quote='enemies of the Church')
+        # Calcom09, printed p. 175 (PDF 184) uses BOTH descriptions, in different
+        # sentences. The shorter curated witness contains only the first one.
+        args = dict(author='Calvin', reference='Psalm 46:10', commentary=True)
+        later = server.search_history(**args, exact_quote='enemies of the Church')
+        row = next(r for r in later['results'] if r['origin'] == 'edition')
+        self.assertIn('Exact match', row['quote_check'])
+        self.assertIn('enemies of the Church', row['excerpt'])
+        self.assertTrue(server.verify_citation(row['citation'])['verified'])
+        miss = server.search_history(**args, exact_quote='turn his discourse to the enemies of the Church')
         self.assertTrue(miss['results'])
         for row in miss['results']:
             self.assertIn('Not found', row['quote_check'])

@@ -101,3 +101,7 @@ The [Sermon Archive](https://thesermonarchive.org/data/) is a potential source o
 3. Check the live inventory, translation preference, a missing verse, a disabled commentator, an exact quotation and a deliberate mismatch. Refresh ChatGPT tools and use a fresh conversation. Confirm that each verse opens its own evidence and publisher previews stay reader-initiated. Check a second reader for isolation.
 4. History citations re-read the record with current permissions and compare the record digest and excerpt boundaries. A changed or withdrawn entry must be researched again. This verifies a substring of a stored digital witness. It cannot certify a printed original, the speaker inside a quotation, a paraphrase, or free text generated outside the component.
 5. Keep the English request and native evidence coordinates together. For ambiguous splits or chapter boundaries, inspect each side in its own numbering. Check cross-references in their target edition. No universal map is assumed for LXX outside Psalms or every translation pack.
+
+### Why sentence context matters
+
+In [Calvin, Commentary on Psalms, vol. 2, printed p. 175](https://ccel.org/ccel/c/calvin/calcom09/cache/calcom09.pdf#page=184), the first sentence on verse 10 uses “enemies of the people of God”. Later the same paragraph uses “enemies of the Church”. An exact hit for the latter cannot justify substituting it in the opening sentence. Check the entire quoted clause and its location. The shorter curated excerpt only witnesses the opening.
