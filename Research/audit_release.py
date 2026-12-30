@@ -74,6 +74,9 @@ def audit(complete=False):
             require(data['passage']['source']=='oshb' and data['syntax'] and data['lexical'],
                     'Missing Hebrew analysis for '+book)
             print('Hebrew verified',book,ch,v)
+        import coverage_audit
+        with server.library() as library:
+            coverage_audit.emit(library, report)
     print(json.dumps(report,ensure_ascii=False,indent=2))
 
 
