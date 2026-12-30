@@ -270,6 +270,14 @@ async function run(theme){
   assert.equal(calls.length,prior);
   assert.ok(!$('#reading .external-reading, #research form'));
   assert.match($('#research').textContent,/No single English verse/);
+  const joel={...nativePsalm,book:'Joel',chapter:3,verse:1,requested_chapter:3,
+    requested_verse:1,english_chapter:2,english_verse:28};
+  render(result({...mappedPsalm,requested:{book:'Joel',chapter:3,start:1,end:1,numbering:'hebrew'},
+    tokens:[joel]}));await pause();
+  assert.match($('#reading section summary').textContent,/Joel 3:1/);
+  assert.equal($('#reading .external-reading a').href,'https://www.esv.org/Joel+2:28/');
+  assert.equal(calls.at(-1)[1].chapter,2);
+  assert.equal(calls.at(-1)[1].start,28);
   console.log(theme,'paging, retry, source numbering, witnesses, Emmaus, syntax OK');
   if(installed){
     tool=(name,a,reply)=>reply(name==='verify_citation'?installed.verify:installed[a.kind]);
@@ -455,6 +463,12 @@ async function run(theme){
   $('.verse-evidence .row button').click();
   assert.equal(d.activeElement,v11);
   assert.ok(!$('.verse-evidence'));
+  render(result({...sample,entries:[{...heb,book:'Joel',chapter:3,verse:1}],reading:{...psalter,
+    label:'Joel 2:28',book:'Joel',chapter:2,start:28,end:28,verses:[{...psalter.verses[0],verse:28,native_chapter:3,native:1}]}}));
+  assert.equal($('#walkthrough .external-reading select').options.length,1);
+  $('.verse-number').click();
+  $('.verse-evidence .verse-strip button').click();
+  assert.equal($('.verse-evidence .entry strong').textContent,'Joel 3:1');
   const history={kind:'historical',source:'history',number:1,author:'John Calvin',title:'Commentary',
     context:'Edition context',locator:'Psalm 46:10',body:'Text <b>as supplied</b>.',citation:'history:example',
     url:'https://bible.helloao.org/api/c/john-calvin/PSA/46.json',edition:'Public domain edition'};
@@ -464,9 +478,12 @@ async function run(theme){
   assert.equal($('.entry blockquote').textContent,history.body);
   assert.match($('.entry').textContent,/Edition context.*Public domain edition/);
   assert.equal($('.entry a').href,history.url);
-  render(result({kind:'history',status:'found',results:[{...history,origin:'edition',excerpt:history.body,
+  render(result({kind:'history',status:'found',coverage:{status:'partial'},message:'Some sources could not be checked.',
+    results:[{...history,origin:'edition',excerpt:history.body,quote_scope:'complete installed entry',
     quote_check:'Exact match in excerpt'},{...history,excerpt:'Second',url:'https://bible.helloao.org/other'}]}));
+  assert.match($('#history .notice').textContent,/Some sources/);
   assert.match($('#history').textContent,/Historical commentary excerpt.*Exact match in excerpt/);
+  assert.match($('#history').textContent,/complete installed entry/);
   assert.doesNotMatch($('#history').textContent,/Emmaus/);
   assert.equal(d.querySelectorAll('#history a').length,1);
   assert.equal($('#history a').href,history.url);

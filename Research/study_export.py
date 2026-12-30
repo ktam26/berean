@@ -96,7 +96,7 @@ def _link(url, caption):
         return ''
     try:
         parts = urlsplit(url)
-        if parts.scheme != 'https' or not parts.hostname or parts.username is not None or parts.query:
+        if parts.scheme != 'https' or not parts.hostname or parts.username is not None or (parts.query and url!='https://www.crosswire.org/sword/modules/ModInfo.jsp?modName=TDavid'):
             return ''
     except ValueError:
         return ''

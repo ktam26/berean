@@ -74,6 +74,19 @@ def audit(complete=False):
             require(data['passage']['source']=='oshb' and data['syntax'] and data['lexical'],
                     'Missing Hebrew analysis for '+book)
             print('Hebrew verified',book,ch,v)
+        import history_citations
+        works = history_citations.inventory(home)
+        print('HISTORY_JSON='+json.dumps(works))
+        with closing(sqlite3.connect((home/'history.db').as_uri()+'?mode=ro',uri=True)) as history:
+            for work in works:
+                code = work['work']
+                print(code, 'books', [r[0] for r in history.execute(
+                    'select distinct book from readings where work=? order by book', (code,))])
+                for book,ch,v in [('Psalms',23,1),('Psalms',46,10),('Psalms',110,1),('Psalms',150,6),
+                                  ('Genesis',1,1),('John',3,16)]:
+                    row = history.execute('select body from readings where work=? and book=? and chapter=? and start<=? and end>=?',
+                                          (code,book,ch,v,v)).fetchone()
+                    print('ANCHOR',code,book,ch,v,(len(row[0]),row[0][:48]) if row else 'no direct entry')
         import coverage_audit
         with server.library() as library:
             coverage_audit.emit(library, report)

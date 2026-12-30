@@ -540,7 +540,7 @@ function rawLink(url) {
 }
 let sources = [], profile = {}, verses = [];
 const categories={commentary:'Commentary',guides:'Book and chapter guides',cross_refs:'Cross-references',dictionary:'Bible dictionary',topics:'Topics',plans:'Reading plans'};
-const workName=id=>({'tyndale':'Tyndale Open Study Notes','lightfoot':'John Lightfoot','geneva':'Geneva Bible Notes'}[id]||id.split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' '));
+const workName=id=>({'charles-haddon-spurgeon':'Charles Spurgeon','keil-delitzsch':'Keil & Delitzsch','tyndale':'Tyndale Open Study Notes','lightfoot':'John Lightfoot','geneva':'Geneva Bible Notes'}[id]||id.split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' '));
 function optionsFor(group,labels,values,inherit=false){
   $(group).replaceChildren();
   for(const [key,name] of Object.entries(labels)){
@@ -570,7 +570,7 @@ function settings(open,choice=profile) {
   $('preferred').replaceChildren(...editions.map(id=>new Option(id,id)));
   $('preferred').value=editions.includes(choice.translation)?choice.translation:profile.translation||editions[0]||'';
   optionsFor('collections',categories,choice.collections);
-  optionsFor('authors',Object.fromEntries((core?.commentators||[]).map(id=>[id,workName(id)])),choice.commentators,true);
+  optionsFor('authors',Object.fromEntries([...(core?.commentators||[]), 'john-calvin','charles-haddon-spurgeon','keil-delitzsch'].map(id=>[id,workName(id)])),choice.commentators,true);
   if (!open) return;
   $('outside').value=choice.external||'ESV';
   $('preset').value = choice.preset || 'Custom';
@@ -1141,7 +1141,8 @@ function notes(data) {
 function scriptureReading(reading) {
   const {book,chapter,translation,source,verses}=reading;
   const section=el('section',null,'scripture'), text=el('div',null,'scripture-text');
-  section.append(el('h2',reading.label+' · '+translation));
+  const shifted=translation==='HEB' && verses.some(v=>v.native!==v.verse || (v.native_chapter??chapter)!==chapter);
+  section.append(el('h2',reading.label+' · '+translation+(shifted?' · English numbering':'')));
   text.dir=reading.direction==='rtl'?'rtl':'ltr';
   const language=source==='oshb'?'Hebrew':'Greek';
   const evidence=el('div',null,'verse-evidence');
@@ -1218,6 +1219,7 @@ function externalReading(target,rows,preferred='ESV',reading) {
   const refs=new Set();
   const chapter=(book,n)=>book.replace(/^Psalms?$/i,'Psalm')+' '+n;
   const primary=reading && chapter(reading.book,reading.chapter);
+  const native=new Set(reading?.verses.map(v=>chapter(reading.book,v.native_chapter??reading.chapter)+':'+v.native));
   if(primary) refs.add(primary+':'+reading.start+(reading.end>reading.start?'-'+reading.end:''));
   for(const r of rows){
     if(!(['oshb','morphgnt'].includes(r.source) || (r.source==='lxx' && Number.isInteger(r.english_verse))) ||
@@ -1226,6 +1228,7 @@ function externalReading(target,rows,preferred='ESV',reading) {
     // Unmapped legacy Hebrew citations can safely open only the chapter.
     const place=chapter(r.book,r.english_chapter??(r.source==='lxx'?r.requested_chapter:null)??r.chapter);
     const n=r.english_verse??(r.source==='morphgnt'?r.verse:undefined);
+    if(r.source==='oshb' && native.has(chapter(r.book,r.chapter)+':'+r.verse)) continue;
     if(place===primary && (n==null || (n>=reading.start && n<=reading.end))) continue;
     refs.add(place+(Number.isInteger(n)?':'+n:''));
   }
@@ -1665,7 +1668,7 @@ function studyActions(box,data){
 function historyLink(tools,url,label,title) {
   let dest;
   try { dest=new URL(url); } catch { return; }
-  const release=dest.hostname==='github.com' && /^\/helioryn\/emmaus\/releases(?:\/|$)/.test(dest.pathname);
+  const release=dest.href==='https://www.crosswire.org/sword/modules/ModInfo.jsp?modName=TDavid' || dest.hostname==='github.com' && /^\/helioryn\/emmaus\/releases(?:\/|$)/.test(dest.pathname);
   const edition=dest.hostname==='bible.helloao.org' && dest.pathname.startsWith('/api/c/');
   if(dest.protocol!=='https:' || dest.username || dest.password || dest.port ||
      !(release || edition || (dest.hostname==='archive.spurgeon.org' && dest.pathname.startsWith('/treasury/')) || ['numabible.com','ccel.org','www.ccel.org','www.gutenberg.org','www.spurgeon.org'].includes(dest.hostname))) return;

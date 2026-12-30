@@ -17,7 +17,7 @@ def inventory(home):
         return []
     try:
         with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)) as db:
-            return [dict(work=work, books=books, entries=entries, scope="Indexed verse entries only")
+            return [dict(work=work, books=books, entries=entries, scope="Indexed entries. Ranges follow the edition.")
                     for work, books, entries in db.execute(
                         "SELECT work,count(distinct book),count(*) FROM readings GROUP BY work ORDER BY work")]
     except sqlite3.Error:
@@ -31,7 +31,7 @@ def _record(home, origin, key):
         return history_search.curated_record(row) if row else None
     if origin == 'emmaus' and key.startswith('emmaus:commentary:'):
         row = emmaus.verify(key)
-        return history_search.emmaus_record(row) if row else None
+        return history_search.emmaus_record(row) if row and row['work'] in history_search.HISTORICAL else None
     if origin == 'edition' and key.isdecimal():
         path = home / 'history.db'
         with closing(sqlite3.connect(path.as_uri()+'?mode=ro', uri=True)) as db:
@@ -66,7 +66,7 @@ def verify(home, profile, citation):
         row = _window(home, profile, origin, unquote(key), int(start), int(length))
         if row and row['citation'] == citation:
             return row
-    except (OSError, ValueError, sqlite3.Error):
+    except (OSError, ValueError, sqlite3.Error, KeyError, TypeError, IndexError):
         return None
 
 
@@ -75,8 +75,11 @@ def attach(home, profile, response):
         if not result.get('excerpt'):
             result['verification'] = 'Metadata only'
             continue
-        row = _window(home, profile, result['origin'], str(result['record_id']),
-                      result.get('excerpt_start', 0), len(result['excerpt']))
+        try:
+            row = _window(home, profile, result['origin'], str(result['record_id']),
+                          result.get('excerpt_start', 0), len(result['excerpt']))
+        except (OSError, ValueError, sqlite3.Error, KeyError, TypeError, IndexError):
+            row = None
         if not row or row['body'] != result['excerpt']:
             return dict(response, status='unavailable', results=[],
                         message='Source changed or could not be rechecked. Retry before quoting.')
@@ -91,8 +94,13 @@ def validate_quotes(groups, rows):
             cited = [rows[i-1] for i in part['refs']]
             if not any(row.get('kind') in ('historical', 'commentary') for row in cited):
                 continue
-            for field in ('takeaway', 'note', 'reading', 'reason', 'weigh'):
-                for literal in re.findall(r'[“"]([^”"\n]+)[”"]', part.get(field) or ''):
+            for field in ('title', 'takeaway', 'note', 'question', 'reading', 'reason', 'weigh'):
+                text = part.get(field) or ''
+                literals = re.findall(r'[“"]([^”"\n]+)[”"]', text) + re.findall(r"(?<!\w)['‘]([^'’\n]+)['’](?!\w)", text)
+                for literal in literals:
+                    history = [row for row in cited if row.get('kind') in ('historical', 'commentary')]
+                    if len({row.get("author") or row.get("work") for row in history}) > 1:
+                        raise ValueError("Cite one author per quoted reading. Put comparisons in separate readings.")
                     if not any(literal in (row.get('body') or row.get('surface') or row.get('text') or '')
                                for row in cited):
                         raise ValueError('Quoted wording is absent from the cited records. Paraphrase without '

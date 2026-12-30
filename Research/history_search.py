@@ -8,6 +8,9 @@ import editions
 import emmaus
 import numa
 import preferences
+import treasury
+
+WORKS = {**editions.EDITIONS, "treasury": "Charles Haddon Spurgeon · The Treasury of David"}
 
 WINDOW = 700
 LIMIT = 8
@@ -34,12 +37,19 @@ def curated_record(row):
 
 def edition_record(row):
     work = row["work"]
-    name, _, title = editions.EDITIONS[work].partition(" · ")
+    name, _, title = WORKS[work].partition(" · ")
+    context = ("Spurgeon compiled this volume. It includes other writers’ notes. Check the byline before "
+               "attributing any wording to him." if work == "treasury" else
+               "Installed commentary. The reference is the edition’s verse anchor.")
+    if work == "treasury":
+        name += " (compiler)"
+    elif work == "john-calvin":
+        title = "Commentaries on the Bible"
     return dict(origin="edition", record_id=str(row["id"]), work=work, author=name,
                 title=title, edition=row["edition"], locator=row["locator"], url=row["url"],
-                license="pd", rights_url=editions.PD, excerpt=row["body"],
+                license="pd", rights_url=treasury.URL if work == "treasury" else editions.PD, excerpt=row["body"],
                 reference_kind="commentary", references=[row["locator"]],
-                context="Installed commentary. The reference is the edition’s verse anchor.")
+                context=context)
 
 
 def _emmaus_title(work):
@@ -159,7 +169,7 @@ def _installed(home, snapshot, origin, author, span, phrase, quote, states):
     profile = snapshot["profile"]
     is_core = origin == "emmaus"
     names = ({w: _emmaus_title(w)[0] for w in HISTORICAL} if is_core else
-             {w: label.split(" · ")[0] for w, label in editions.EDITIONS.items()})
+             {w: label.split(" · ")[0] for w, label in WORKS.items()})
     works = [w for w, name in names.items() if not author or numa._contains(numa._author(name), author)]
     states[origin] = "absent"
     if not works:
@@ -238,7 +248,9 @@ def _rank(results, profile):
     # Prefer literal matches, then the reviewed extract for the same author and
     # verse. Preserve other anchors and give each author a turn before repeats.
     def priority(row):
-        level = profile.get("commentators", {}).get(row.get("work"), "primary")
+        name = numa._author(row["author"]).removesuffix(" compiler").replace(" ", "-")
+        prefs = profile.get("commentators", {})
+        level = prefs.get(row.get("work"), prefs.get(name, "primary"))
         return row.get("quote_check") != EXACT, preferences.LEVELS.index(level)
 
     results.sort(key=priority)

@@ -8,3 +8,4 @@ python3 Research/corpus.py "$BEREAN_HOME/library.db" ${BEREAN_TEST_CACHE:+--cach
 python3 Research/syntax_data.py "$BEREAN_HOME"
 python3 Research/examples.py "$BEREAN_HOME/examples.html"
 python3 Research/editions.py
+python3 Research/treasury.py

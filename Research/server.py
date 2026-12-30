@@ -79,6 +79,8 @@ mcp = FastMCP("Berean", instructions=(
     "If only a title is available ask for a transcript. Never infer the argument. "
     "For a historical request, answer briefly alongside the reading. Only search on an explicit request or an "
     "accepted offer. For installed verse commentary use search_history with commentary=true. Cite the full range. Label web sources separately. Quote only verbatim excerpt text. A sermon title alone cannot establish the preacher’s argument. "
+    "For comparisons give each author a separate evidence section. Paraphrase in your own words, "
+    "letting the reader expand each source for its exact wording. A compiler may quote other authors. "
     "Use search_history for historical titles, excerpts and verse citations. Keep the author open unless "
     "specified. Give the returned source link and locator. A catalog title alone supports no interpretation. "
     "If more coverage is requested, use historical_citations when available or the reader's separately "
@@ -558,6 +560,7 @@ def verified_study(citations,notes,sections,title,passage=""):
     if missing and (notes is not None or groups):
         raise ValueError(f'Unverified citation positions {missing}. Recheck these records before showing notes.')
     if notes is not None:
+        history_citations.validate_quotes([dict(note=n,refs=[i]) for i,n in enumerate(notes,1)], rows)
         for row,note in zip(rows,notes):
             row['studyNote']=note.strip()
     share_input=None

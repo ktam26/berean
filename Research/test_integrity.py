@@ -65,3 +65,18 @@ class Integrity(unittest.TestCase):
         self.assertEqual(grk['reading']['verses'][0]['body'],'ἠγάπησεν ὁ θεὸς')
         self.assertFalse(grk['reading']['verses'][0]['words'])
         self.assertEqual(server.show_evidence(**grk['shareInput'])['reading'],grk['reading'])
+
+    def test_exclude_historical_author(self):
+        key=server.search_history(author='Calvin', reference='Romans 8:28')['results'][0]['citation']
+        server.configure_sources('Custom',['emmaus'],commentators={'john-calvin':'excluded'})
+        self.assertFalse(server.verify_citation(key)['verified'])
+        self.assertFalse(server.search_history(author='Calvin',reference='Romans 8:28',commentary=True)['results'])
+
+    def test_numbering_crosses_chapters(self):
+        import versification as vs
+        for book, english, mt in [('Joel',(2,29),(3,2)), ('Malachi',(4,2),(3,20)),
+                                   ('Isaiah',(9,1),(8,23)), ('Jonah',(1,17),(2,1))]:
+            self.assertEqual(vs.mt(book,*english),mt)
+            self.assertEqual(vs.eng(book,*mt),english)
+        with self.assertRaises(ValueError):
+            vs.span('Joel',2,27,28,to_native=True)

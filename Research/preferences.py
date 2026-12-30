@@ -2,6 +2,7 @@
 DEFAULTS = dict(commentary='request', guides='request', dictionary='request',
                 topics='request', plans='request', cross_refs='primary')
 LEVELS = ('primary','secondary','request','excluded')
+HISTORICAL = ('john-calvin', 'charles-haddon-spurgeon', 'keil-delitzsch')
 GUIDES = ('chapter_guide','book_guide')
 
 
@@ -25,7 +26,7 @@ def update(current,core,translation,collections,commentators):
             raise ValueError("Invalid study collection preference")
         p['collections']={**p['collections'],**collections}
     if commentators is not None:
-        if (not set(commentators)<=set(core.get('commentators',[]))
+        if (not set(commentators)<=(set(core.get('commentators',[])) | set(HISTORICAL))
                 or not set(commentators.values())<=set(LEVELS)):
             raise ValueError("Choose installed commentators and valid source levels")
         p['commentators']=dict(commentators)
