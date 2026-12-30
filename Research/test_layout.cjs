@@ -35,6 +35,8 @@ settings.pop('coverage',None)
 web=dict(study,entries=study['entries']+[dict(source='oshb',book='Psalms',chapter=46,verse=11,number=999,surface='x')])
 print(json.dumps(dict(closed=study_export.render_study(web,hosted=True,reader=True),
     previews=[study_export.render_study(web,hosted=True,reader=True,preview=str(i)) for i in range(5)],verse=pack(server.study_passage('Luke',4,3,sources=['morphgnt'])),study=pack(study),document=study_export.render_study(study,hosted=True),luke=pack(luke),judges=pack(judges),settings=pack(settings),
+    history=pack(server.search_history(author='Augustine',query='grace and free will')),
+    extract=pack(server.search_history(author='Irenaeus',reference='Luke 4:6')),
     guided=pack(server.show_evidence([r['citation'] for r in records],['The Greek text opens here.', 'Compare this parallel.'])),
     sources=pack(server.show_evidence([r['citation'] for r in records])))))
 `],{encoding:'utf8',maxBuffer:5000000}));
@@ -70,7 +72,7 @@ print(json.dumps(dict(closed=study_export.render_study(web,hosted=True,reader=Tr
     deliver({method:'ui/notifications/tool-result',params});
    },[fixture[key],theme]);
    await frame.waitForFunction(([key,theme])=>document.documentElement.dataset.theme===theme&&
-      (key==='study'?!!document.querySelector('#studyActions button'):key==='guided'?!document.querySelector('#walkthrough').hidden:key==='sources'?!document.querySelector('#evidence').hidden:key==='settings'?!document.querySelector('#settings').hidden:
+      (key==='history'?!!document.querySelector('#history article .relation')&&!document.querySelector('#history blockquote'):key==='extract'?!!document.querySelector('#history blockquote'):key==='study'?!!document.querySelector('#studyActions button'):key==='guided'?!document.querySelector('#walkthrough').hidden:key==='sources'?!document.querySelector('#evidence').hidden:key==='settings'?!document.querySelector('#settings').hidden:
        document.querySelector('#title').textContent.includes(key==='luke'?'Luke':'Judges')&&!document.body.classList.contains('compact')),[key,theme]);
   };
   let checks=0;
@@ -158,6 +160,7 @@ print(json.dumps(dict(closed=study_export.render_study(web,hosted=True,reader=Tr
     await show('judges',theme);
     await frame.click('#reading>section:first-of-type .fold>summary');
     await check('hebrew');
+    for (const key of ['history','extract']) { await show(key,theme); await check(key); }
    }
   }
   // Exercise real tap events at narrow widths. Only inspect frame metadata.

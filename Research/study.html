@@ -327,6 +327,18 @@ header{justify-content:flex-start}
 .external-reading .esv-panel{flex:1 0 100%;min-width:0}
 .esv-panel iframe{display:block;width:100%;max-width:34rem;border:1px solid var(--line);border-radius:10px;background:white;box-sizing:border-box;height:248px}
 .external-reading small{flex-basis:100%;overflow-wrap:anywhere}
+#history{max-width:46rem;margin:auto;padding:6px 2px}
+#history .row{gap:4px 16px;padding-bottom:10px}
+#history h1{font:650 12px/1.5 system-ui,sans-serif;text-transform:uppercase;letter-spacing:1.2px;color:var(--g);margin:0}
+#history article{border-top:1px solid var(--rule);padding:16px 0 10px}
+#history h2{font:600 clamp(22px,3.5vw,26px)/1.25 var(--serif);letter-spacing:-.3px;text-transform:none;color:var(--ink);margin:0 0 3px}
+#history cite{display:block;font:italic 18px/1.4 var(--serif);margin-bottom:3px}
+#history blockquote{font:clamp(19px,3vw,22px)/1.55 var(--serif);white-space:pre-wrap;margin:15px 0;padding-inline-start:clamp(12px,3vw,20px);border-inline-start:2px solid var(--g);max-width:65ch}
+#history .relation{font-size:14px;margin:10px 0 0}
+#history .relation b{color:var(--mut);font-weight:500}
+#history .study-tools a{display:inline-flex;align-items:center;min-height:44px;font-size:14px}
+#history details p,#history .notice{font:15px/1.6 system-ui,sans-serif;max-width:70ch;margin:0 0 8px}
+#history .scope{display:block;padding-top:10px;border-top:1px solid var(--rule)}
 </style>
 </head>
 <body class="waiting">
@@ -1537,17 +1549,100 @@ function studyActions(box,data){
   });
   box.append(hint,create);
 }
+function historyLink(tools,url,label,title) {
+  let dest;
+  try { dest=new URL(url); } catch { return; }
+  const release=dest.hostname==='github.com' && /^\/helioryn\/emmaus\/releases(?:\/|$)/.test(dest.pathname);
+  if(dest.protocol!=='https:' || dest.username || dest.password || dest.port ||
+     !(release || ['numabible.com','ccel.org','www.ccel.org','www.gutenberg.org','www.spurgeon.org'].includes(dest.hostname))) return;
+  if(release) label='Source edition';
+  const link=el('a',label+' ↗');
+  link.href=dest.href;
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+  link.setAttribute('aria-label',label+' for '+title+' on '+dest.hostname+' (opens externally)');
+  if(!document.documentElement.hasAttribute('data-sample')) link.onclick=async event=>{
+    event.preventDefault();
+    try {
+      const result=await request('ui/open-link',{url:dest.href});
+      if(result?.isError) throw Error();
+    } catch {
+      const fallback=el('small','Copy this address to open the source in your browser — '+dest.href);
+      fallback.setAttribute('role','status');
+      link.replaceWith(fallback);
+    }
+  };
+  tools.append(link);
+}
+function historyReading(data) {
+  const section=el('section'), heading=el('div',null,'row');
+  section.id='history';
+  const filters=[data.reference,data.author,data.query && '“'+data.query+'”'].filter(Boolean);
+  heading.append(el('h1','Historical sources'),el('small',filters.join(' · ')));
+  section.append(heading);
+  if(data.matched_query && data.matched_query!==data.query) section.append(el('p','Matched “'+data.matched_query+'”','notice'));
+  if(data.status!=='found' || !data.results?.length) {
+    const excluded=data.status==='excluded';
+    section.append(el('h2',excluded?'Commentary excluded':'No matching source'));
+    if(data.message) section.append(el('p',data.message,'notice'));
+    section.append(el('p',excluded?'To include commentary, choose “On request” in study preferences.':'Try a shorter phrase, a surname or a single verse.','notice'));
+  } else for(const row of data.results) {
+    const article=el('article'), tools=el('div',null,'study-tools');
+    article.append(el('h2',row.author),el('cite',row.title),el('small',row.locator));
+    const catalog=row.catalog_only || !row.excerpt;
+    const relation=el('p',null,'relation');
+    if(catalog) {
+      relation.append('Catalog entry only · No excerpt available');
+    } else {
+      const quote=el('blockquote',row.excerpt);
+      quote.dir='auto';
+      article.append(quote);
+      if(row.references?.length) {
+        const label=row.reference_kind==='editorial'?'Editorial parallel':
+          row.reference_kind==='commentary'?'Commentary':
+          row.reference_kind==='explicit'?'Scripture reference':'Related passage';
+        relation.append(el('b',label+' · '),row.references.join(', '));
+      }
+    }
+    if(relation.textContent) article.append(relation);
+    const context=!catalog && row.context;
+    if(context || row.license) {
+      const info=el('details');
+      info.append(el('summary',context?'Context':'Source details'));
+      if(context) info.append(el('p',context));
+      if(row.license) {
+        const rights=row.license==='pd'?'Public domain':row.license==='cc0'?'CC0':row.license;
+        info.append(el('small',rights+(catalog?' · Catalog metadata only':'')));
+      }
+      tools.append(info);
+    }
+    historyLink(tools,row.url,'View source',row.title);
+    if(catalog && row.catalog_url && row.catalog_url!==row.url) historyLink(tools,row.catalog_url,'Catalog',row.title);
+    article.append(tools);
+    section.append(article);
+  }
+  if(data.scope) section.append(el('small',data.scope,'scope'));
+  return section;
+}
 function render(result) {
   const data=unpack(result);
+  const history=data.kind==='history';
   document.body.classList.remove('waiting');
-  document.body.classList.toggle('compact',!!data.compact);
+  document.body.classList.toggle('compact',history||!!data.compact);
   const fold=$('evidence');
   const notes=$('walkthrough');
   notes.replaceChildren();
-  notes.hidden=!(data.compact&&data.walkthrough);
-  fold.hidden=!data.compact||!!data.walkthrough;
+  notes.hidden=!history&&!(data.compact&&data.walkthrough);
+  fold.hidden=history||!data.compact||!!data.walkthrough;
   fold.open=false;
   fold.lastElementChild.replaceChildren();
+  if(history){
+    current={data};
+    sources=[];
+    statusText('');
+    notes.append(historyReading(data));
+    return;
+  }
   if(data.compact){
     current={data};
     sources=data.sources||[];

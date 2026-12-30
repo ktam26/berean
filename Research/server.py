@@ -4,6 +4,8 @@ from contextvars import ContextVar
 from copy import deepcopy
 import sys
 import study_delivery
+import historical
+import numa
 from study_delivery import Section
 _snapshot=ContextVar('study_snapshot',default=None)
 import contextlib, hashlib, json, os, sqlite3, tempfile, unicodedata
@@ -37,7 +39,7 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v13.html"
+URI = "ui://berean/study-v14.html"
 mcp = FastMCP("Berean", instructions=(
     "Default to an interactive walkthrough for Bible studies, passage reviews, word studies, exegesis and commentary. "
     "Follow the question, without asking for a mode. For a brief follow-up or explicit plain-text request, answer "
@@ -67,8 +69,17 @@ mcp = FastMCP("Berean", instructions=(
     "Only compare readings for a genuine, grounded question. Give two defensible alternatives, each with its own "
     "reading, reason and refs, then weigh the evidence and say what remains uncertain. Otherwise omit question, "
     "alternatives and weigh. Editorial prompts are suggestions, never published scholarly positions. "
-    "Treat show_evidence as the final answer. Stop after it. No summary, table, web links or bibliography below it. "
-    "If the host requires text, ask just one short question about the passage. Use Berean sources for the study. "
+    "For a historical request, answer briefly alongside the reading. Only search on an explicit request or an "
+    "accepted offer. For installed verse commentary use search_history with commentary=true. Cite the full range. "
+    "Use search_history for historical titles, excerpts and verse citations. Keep the author open unless "
+    "specified. Give the returned source link and locator. A catalog title alone supports no interpretation. "
+    "If more coverage is requested, use historical_citations when available or the reader's separately "
+    "connected Christian Open Library if explicitly requested. Respect exclusions. Never substitute another "
+    "author without asking. Distinguish citing a verse from preaching on it. Give a sermon title or preaching "
+    "date only when explicitly documented. Never pass external records to show_evidence. "
+    "Treat show_evidence as the final answer, except for an offered question. No summary, table, web links or bibliography below it. "
+    "If the result offers a follow-up, ask it only if useful and not already asked. Otherwise if the host "
+    "requires text, ask just one short question about the passage. Use Berean sources for the study. "
     "Do not search the web or add external links unless the reader specifically requests outside research. "
     "Read study_passage for the complete text. Follow next_offset to completion when discussing a range. For English glosses, transliteration and Strong’s, call emmaus_study(kind='interlinear') in its own numbering. Never transfer glosses by position between editions. If STEPBible lacks an interlinear, use syntax_study for separately credited Cherith glosses and say which text is shown. Use study_context for repetitions, grammar landmarks and candidate cross-references, then read both passages. Use compare_readings for edition differences and compare_passages for Greek verbal parallels. Consult syntax_study for attributed clause and participant analysis when available. Use concordance for distributions and grammatical filters. "
     "Cite evidence inline as short plain references, e.g. (MorphGNT, Luke 4:18, word 1) or (Abbott-Smith, headword, page and sense). Never invent hyperlinks. If asked to open a cited entry, call show_evidence with its exact ID. Keep machine IDs out of reader-facing prose. "
@@ -93,7 +104,7 @@ async def components():
 # SDK 1.21's convenience decorator discards per-content metadata.
 async def read_component(request):
     uri=request.params.uri
-    if str(uri) not in (URI, "ui://berean/study-v12.html", "ui://berean/study-v11.html", "ui://berean/study-v10.html", "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
+    if str(uri) not in (URI, "ui://berean/study-v13.html", "ui://berean/study-v12.html", "ui://berean/study-v11.html", "ui://berean/study-v10.html", "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     item=protocol.TextResourceContents(uri=uri,text=study_view(),mimeType=MIME,_meta=FRAME_META)
     return protocol.ServerResult(protocol.ReadResourceResult(contents=[item]))
@@ -452,6 +463,112 @@ def research_passage(book:str,chapter:int,start:int,end:int|None=None,verse:int|
         return study_research.gather(api,book,chapter,start,end,verse,word)
 
 
+def _commentary_readings(snapshot, author, reference):
+    span = numa._range(reference)
+    if not span:
+        raise ValueError("Commentary needs a verse or same-chapter range.")
+    profile = snapshot["profile"]
+    if "emmaus" not in profile["enabled"]:
+        return []
+    core = next(s for s in snapshot["sources"] if s["id"] == "emmaus")
+    book, chapter, start, end = span
+    readings = []
+    for work in core.get("commentators", []):
+        if work not in emmaus.WORKS or work == "tyndale":
+            continue
+        if not preferences.permitted(profile, "commentary", True, work):
+            continue
+        name, _, title = emmaus.WORKS[work].partition(", ")
+        if author and not numa._contains(numa._author(name), numa._author(author)):
+            continue
+        page = emmaus.query("commentary", query=work, book=book, chapter=int(chapter),
+                            start=start, end=end, works=[work], limit=1)
+        for row in page["entries"]:
+            locator = row["locator"].split(" · ", 1)[1]
+            body = row["body"].strip()
+            if not body:
+                continue
+            excerpt = body if len(body) <= 520 else body[:520].rsplit(" ", 1)[0] + "…"
+            readings.append(dict(author=name, title=title or name, locator=locator,
+                                 references=[locator.split(" · ")[0]], reference_kind="commentary",
+                                 url=row["url"], citation=row["citation"], match="reference",
+                                 excerpt=excerpt, license="pd", context="Opening of the commentary entry. "
+                                 "The linked Emmaus edition contains the full entry."))
+        if len(readings) == 3:
+            break
+    return readings
+
+
+@mcp.tool(meta=meta, annotations=read, structured_output=True)
+def search_history(query: str = "", author: str = "", reference: str = "",
+                   alternatives: list[str] | None = None, commentary: bool = False) -> dict[str, Any]:
+    """Show historical readings only on request or an accepted offer. Separate author, English verse
+    and title or excerpt keywords. For a remembered phrase, supply up to two alternate spellings or
+    equivalent phrasings after the original. Never treat a paraphrase as a quote. For installed verse
+    commentary set commentary=true with reference and optional author only. Never use that mode as
+    evidence of a sermon or direct citation."""
+    query, author, reference = query.strip(), author.strip(), reference.strip()
+    if not any((query, author, reference)):
+        raise ValueError("Supply a title, author or verse.")
+    if len(query) > 240 or len(author) > 100 or len(reference) > 80:
+        raise ValueError("Use short keywords, one author and one verse or same-chapter range.")
+    if alternatives and (not query or len(alternatives) > 2 or ":" in query or
+                         any(not q.strip() or len(q) > 120 or ":" in q for q in alternatives)):
+        raise ValueError("Use up to two short alternatives for keywords only. Pass verses separately.")
+    if commentary and query:
+        raise ValueError("For commentary pass only a reference and optional author.")
+    with library() as db:
+        snapshot = state(db)
+    profile = snapshot["profile"]
+    response = dict(kind="history", query=query, author=author, reference=reference,
+                    scope="Selected entries from installed commentaries." if commentary else
+                          "Selected titles, sermons and excerpts. Coverage is limited.")
+    if profile["collections"]["commentary"] == "excluded":
+        return dict(response, status="excluded", results=[], message="Commentary is disabled in study preferences.")
+    results = []
+    if commentary:
+        results = _commentary_readings(snapshot, author, reference)
+    else:
+        excluded = [key.replace("-", " ") for key, level in profile["commentators"].items()
+                    if level == "excluded"]
+        named, _ = numa._split_author(numa._normalize(query))
+        if named and author and not numa._contains(named, numa._author(author)):
+            raise ValueError("Use one author for all search phrases.")
+        for phrase in [query, *(alternatives or [])]:
+            hits = numa.search(phrase, named or author, reference, excluded_authors=excluded)
+            if hits:
+                if phrase != query:
+                    response["matched_query"] = phrase
+                break
+        for row in hits:
+            item = {k: row[k] for k in ("author", "title", "locator", "url", "match", "license")}
+            if row["text"]:
+                item.update(excerpt=row["text"], references=row["references"], context=row["provenance"],
+                            reference_kind=row.get("reference_kind", "unspecified"))
+            else:
+                item.update(catalog_only=True, catalog_url=row["catalog_url"], license_scope="metadata only")
+            results.append(item)
+    return dict(response, status="found" if results else "no_match", results=results,
+                message=("Cite author, work, locator and URL. Quote only the supplied excerpt. "
+                         "An editorial parallel or commentary does not establish an author's citation. "
+                         "Never infer a sermon date or a writer's position from a title."
+                         if results else "No match in this selection. This does not rule out other sources."))
+
+
+if historical.licensed_link():
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True),
+              structured_output=True)
+    async def historical_citations(book:str, chapter:int, verse:int, author:str="") -> dict[str,Any]:
+        """Only when the reader asks about historical writers or accepts a suggestion. Sends one English
+        Bible reference and optional author (spurgeon, calvin, whitefield, edwards, simeon, owen)
+        to Christian Open Library. Return citation leads, not verified sermons. No prompts or private notes."""
+        with library() as db:
+            profile = state(db)['profile']
+        if profile['collections']['commentary'] == 'excluded':
+            return dict(status='excluded', message='Commentary is disabled in study preferences.')
+        return await historical.lookup(book, chapter, verse, author)
+
+
 @mcp.tool(meta=meta,annotations=read,structured_output=True)
 def show_evidence(citations:list[str], notes:list[str]|None=None, sections:list[Section]|None=None,
                   title:str="Berean study") -> dict[str,Any]:
@@ -499,11 +616,18 @@ def verified_study(citations,notes,sections,title):
         study_depth.enrich(api,rows,groups)
         study_discussion.attach(api,rows,groups)
     used={row.get('source') for row in rows}
+    snapshot = _snapshot.get()
+    suggestion = historical.follow_up(snapshot['profile'], snapshot['sources']) if groups else ''
+    message = "The interactive answer is complete. No summary, external links, table or bibliography. "
+    if suggestion and not any(r.get('kind') == 'commentary' for r in rows):
+        message += "Only for relevant sermon preparation, you may ask once, without searching: " + suggestion
+    else:
+        message += "Stop here. If text is required, ask ONE short follow-up question only."
     return dict(compact=True,external=_snapshot.get()['profile'].get('external','ESV'),entries=rows,walkthrough=bool(groups or notes),
                 sections=groups,shareInput=share_input,title=title.strip(),canShare=bool(store and groups),
                 sources=[{k:s[k] for k in ('id','title','edition','license','attribution','url','revision') if k in s}
                          for s in _snapshot.get()['sources'] if s['id'] in used],
-                message="The interactive answer is complete. Stop here. No summary, external links, table or bibliography. If text is required, ask ONE short follow-up question only.")
+                message=message)
 
 
 @mcp.tool(meta={"ui":{"visibility":["app"]},"openai/widgetAccessible":True},

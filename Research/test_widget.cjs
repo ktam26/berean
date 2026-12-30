@@ -411,3 +411,4 @@ async function run(theme){
   w.close();
 }
 (async()=>{await run('light');await run('dark')})().catch(e=>{console.error(e);process.exitCode=1});
+require('node:child_process').execFileSync(process.execPath,[require.resolve('./test_history_widget.cjs')],{stdio:'inherit'});

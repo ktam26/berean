@@ -29,9 +29,9 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                     self.assertIn('show_evidence with sections by default',descriptions['study_passage'])
                     self.assertIn('Default presentation for studies',descriptions['show_evidence'])
                     self.assertEqual({t.name for t in catalog if (t.meta or {}).get('openai/outputTemplate')},
-                                     {'list_sources','configure_sources','show_evidence','open_study'})
+                                     {'list_sources','configure_sources','show_evidence','open_study','search_history'})
                     uri=(await c.list_resources()).resources[0].uri
-                    self.assertEqual(str(uri),'ui://berean/study-v13.html')
+                    self.assertEqual(str(uri),'ui://berean/study-v14.html')
                     self.assertIn('continuous reading',descriptions['show_evidence'])
                     for tool in catalog:
                         if (tool.meta or {}).get('openai/outputTemplate'):
@@ -40,12 +40,53 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                     widget=(await c.read_resource(uri)).contents[0]
                     self.assertEqual(widget.meta['ui']['csp']['frameDomains'],['https://www.esv.org'])
                     self.assertEqual(widget.meta['openai/widgetCSP']['connect_domains'],[])
-                    self.assertEqual((await c.read_resource('ui://berean/study-v12.html')).contents[0].text,widget.text)
+                    self.assertEqual((await c.read_resource('ui://berean/study-v13.html')).contents[0].text,widget.text)
                     previous=(await c.read_resource('ui://berean/study-v11.html')).contents[0]
                     self.assertEqual(previous.text,widget.text)
                     self.assertIn('profile=mcp-app',widget.mimeType)
                     self.assertIn('ui/initialize',widget.text)
                     self.assertIn('research_passage',descriptions)
+                    history = next(t for t in catalog if t.name == 'search_history')
+                    self.assertTrue(history.annotations.readOnlyHint)
+                    self.assertFalse(history.annotations.openWorldHint)
+                    if first:
+                        result = await query('search_history', author='Augustine', query='grace and free will')
+                        self.assertEqual(result['status'], 'found')
+                        self.assertEqual(result['kind'], 'history')
+                        title = result['results'][0]
+                        alt = await query('search_history', author='Spurgeon', reference='Jn 3:16',
+                                          query='limitless affection', alternatives=['immeasurable love'])
+                        self.assertEqual(alt['matched_query'], 'immeasurable love')
+                        self.assertEqual(alt['results'][0]['title'], 'Immeasurable Love')
+                        self.assertIn('1885', alt['results'][0]['context'])
+                        miss = await query('search_history', author='Calvin', reference='Jn 3:16',
+                                           query='limitless affection', alternatives=['immeasurable love'])
+                        self.assertEqual(miss['status'], 'no_match')
+                        self.assertNotIn('matched_query', miss)
+                        exact = await query('search_history', query='all of grace', author='Spurgeon',
+                                            alternatives=['immeasurable love'])
+                        self.assertNotIn('matched_query', exact)
+                        self.assertIn('Ephesians 2:8', exact['results'][0]['references'])
+                        self.assertEqual(title['title'], 'A Treatise on Grace and Free Will')
+                        self.assertEqual(title['match'], 'title')
+                        self.assertTrue(title['url'].startswith('https://numabible.com/'))
+                        self.assertTrue(title['catalog_only'])
+                        self.assertNotIn('excerpt', title)
+                        self.assertEqual(title['license_scope'], 'metadata only')
+                        result = await query('search_history', reference='Luke 4:6', author='Irenaeus')
+                        row = result['results'][0]
+                        self.assertIn('Irenaeus', row['author'])
+                        self.assertEqual(row['references'], ['Luke 4:6-7'])
+                        self.assertEqual(row['reference_kind'], 'explicit')
+                        self.assertIn('tempter', row['context'])
+                        editorial = await query('search_history', reference='John 3:8')
+                        self.assertEqual(editorial['results'][0]['reference_kind'], 'editorial')
+                        none = await query('search_history', reference='Luke 4:3', author='Irenaeus')
+                        self.assertEqual(none['status'], 'no_match')
+                        absent = await query('search_history', author='Imaginary Author', query='grace')
+                        self.assertEqual(absent['status'], 'no_match')
+                        self.assertEqual(absent['results'], [])
+                        self.assertTrue((await c.call_tool('search_history', {})).isError)
                     share=next(t for t in catalog if t.name=='share_study')
                     self.assertEqual(share.meta['ui']['visibility'],['app'])
                     catalog=await query('list_sources')
@@ -93,7 +134,11 @@ class ResearchTest(unittest.IsolatedAsyncioTestCase):
                     judges=await query('study_passage',book='Judges',chapter=6,start=14,end=14)
                     self.assertEqual({t['source'] for t in judges['tokens']},{'oshb','lxx','swete'})
                     old=judges['tokens'][0]['citation']
-                    await query('configure_sources',preset='Custom',enabled=['morphgnt'])
+                    await query('configure_sources',preset='Custom',enabled=['morphgnt'],
+                                collections={'commentary':'excluded'})
+                    hidden = await query('search_history', author='Augustine')
+                    self.assertEqual(hidden['status'], 'excluded')
+                    self.assertFalse(hidden['results'])
                     self.assertEqual((await query('study_passage',book='Judges',chapter=6,start=14))['tokens'],[])
                     self.assertEqual((await query('search_lemma',source='oshb',lemma='3068'))['tokens'],[])
                     self.assertFalse((await query("lookup_lexicon",lemma="ἁρπαγμός"))["entries"])
