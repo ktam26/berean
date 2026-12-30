@@ -36,7 +36,7 @@ class NumaTest(unittest.TestCase):
                 self.assertTrue(numa.search(author=row["author"], records=[row]))
                 self.assertRegex(row["rights_url"], (
                     r"^https://(?:numabible\.com|(?:www\.)?ccel\.org|"
-                    r"www\.gutenberg\.org|www\.spurgeon\.org)/"))
+                    r"www\.gutenberg\.org|www\.spurgeon\.org|archive\.spurgeon\.org/treasury)/"))
                 self.assertTrue(row["provenance"])
                 if row["text"]:
                     self.assertIn(row["reference_kind"], ("explicit", "editorial"))
@@ -45,6 +45,18 @@ class NumaTest(unittest.TestCase):
                     self.assertEqual(row["scope"], "metadata only")
                     self.assertTrue(row["catalog_url"].startswith("https://numabible.com/authors/"))
                     self.assertFalse(row["references"])
+
+    def test_psalm_46_reviewed_excerpts(self):
+        for author, phrase in (("Calvin", "enemies of the people"), ("Spurgeon", "wait in patience")):
+            for ref in ("Psalm 46:10", "Psalms 46:10", "Psa 46:9–11"):
+                hits = numa.search(phrase, author, ref)
+                self.assertEqual([hit["genre"] for hit in hits], ["commentary"])
+                self.assertIn(phrase, hits[0]["text"])
+            self.assertFalse(numa.search(phrase, author, "Psalm 46:11"))
+            self.assertFalse(numa.search(phrase, author, "Psalm 46:10", excluded_authors=[author]))
+        for url in ("https://archive.spurgeon.org.evil/treasury/ps046.php",
+                    "https://archive.spurgeon.org/random/path"):
+            self.assertFalse(numa.SOURCE.fullmatch(url))
 
     def test_reviewed_augustine_title(self):
         hits = numa.search("grace and free will", author="Augustine")

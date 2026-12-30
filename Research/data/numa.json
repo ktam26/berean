@@ -908,7 +908,8 @@
     "reference_kind": "explicit",
     "provenance": "Calvin comments directly on verse 8 in William Pringle’s translation (1854).",
     "resource_id": "ccel:calvin/calcom41",
-    "rights_url": "https://ccel.org/about/copyright.html"
+    "rights_url": "https://ccel.org/about/copyright.html",
+    "genre": "commentary"
   },
   {
     "id": "calvin-romans-8-28",
@@ -925,7 +926,8 @@
     "reference_kind": "explicit",
     "provenance": "Calvin paraphrases Paul on adversity in his note on verse 28. John Owen’s translation (1849).",
     "resource_id": "ccel:calvin/calcom38",
-    "rights_url": "https://ccel.org/about/copyright.html"
+    "rights_url": "https://ccel.org/about/copyright.html",
+    "genre": "commentary"
   },
   {
     "id": "calvin-john-3-16",
@@ -942,7 +944,8 @@
     "reference_kind": "explicit",
     "provenance": "Calvin comments directly on verse 16 in William Pringle’s translation (1847).",
     "resource_id": "ccel:calvin/calcom34",
-    "rights_url": "https://ccel.org/about/copyright.html"
+    "rights_url": "https://ccel.org/about/copyright.html",
+    "genre": "commentary"
   },
   {
     "id": "calvin-psalm-23-1",
@@ -959,7 +962,8 @@
     "reference_kind": "explicit",
     "provenance": "Calvin explains David’s image of the shepherd in his note on verse 1. James Anderson’s translation (1845).",
     "resource_id": "ccel:calvin/calcom08",
-    "rights_url": "https://ccel.org/about/copyright.html"
+    "rights_url": "https://ccel.org/about/copyright.html",
+    "genre": "commentary"
   },
   {
     "id": "henry-judges-6-12",
@@ -976,7 +980,8 @@
     "reference_kind": "explicit",
     "provenance": "Henry comments directly on the angel’s greeting in verse 12. The excerpt is from his exposition of Judges in volume 2.",
     "resource_id": "ccel:henry/mhc2",
-    "rights_url": "https://ccel.org/about/copyright.html"
+    "rights_url": "https://ccel.org/about/copyright.html",
+    "genre": "commentary"
   },
   {
     "id": "maclaren-the-temptation",
@@ -1028,5 +1033,41 @@
     "provenance": "The sermon heading gives Ephesians 2:8. Wesley discusses salvation from sin in part II. The spelling follows the edition.",
     "resource_id": "gutenberg:59743",
     "rights_url": "https://www.gutenberg.org/ebooks/59743"
+  },
+  {
+    "id": "calvin-psalm-46-10",
+    "author": "John Calvin",
+    "title": "Commentary on Psalms",
+    "locator": "Vol. 2, Psalm 46:10, opening of the note (PDF page 184)",
+    "url": "https://ccel.org/ccel/c/calvin/calcom09/cache/calcom09.pdf#page=184",
+    "license": "pd",
+    "ai_allowed": true,
+    "references": [
+      "Psalm 46:10"
+    ],
+    "reference_kind": "explicit",
+    "genre": "commentary",
+    "text": "The Psalmist seems now to turn his discourse to the enemies of the people of God, who indulge their lust of mischief and revenge upon them: for in doing injury to the saints they do not consider that they are making war against God.",
+    "provenance": "James Anderson’s English translation, CCEL volume 2. Calvin identifies the likely audience of the command.",
+    "resource_id": "ccel:calvin/calcom09",
+    "rights_url": "https://ccel.org/about/copyright.html"
+  },
+  {
+    "id": "spurgeon-psalm-46-10",
+    "author": "Charles Haddon Spurgeon",
+    "title": "The Treasury of David",
+    "locator": "Psalm 46, Exposition, verse 10",
+    "url": "https://archive.spurgeon.org/treasury/ps046.php",
+    "license": "pd",
+    "ai_allowed": true,
+    "references": [
+      "Psalm 46:10"
+    ],
+    "reference_kind": "explicit",
+    "genre": "commentary",
+    "text": "Hold off your hands, ye enemies! Sit down and wait in patience, ye believers!",
+    "provenance": "Spurgeon’s own exposition of verse 10, before the collected explanatory notes. He addresses both enemies and believers.",
+    "resource_id": "spurgeon:treasury/ps046",
+    "rights_url": "https://archive.spurgeon.org/treasury/ps046.php"
   }
 ]

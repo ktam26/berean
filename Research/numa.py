@@ -40,7 +40,7 @@ ALIASES = {alias: name for name, forms in AUTHORS.items() for alias in (name, *f
 NAMES = "|".join(sorted(ALIASES, key=len, reverse=True))
 SOURCE = re.compile(
     r"https://(?:(?:numabible\.com|www\.gutenberg\.org|www\.spurgeon\.org)/"
-    r"|(?:www\.)?ccel\.org/ccel/)[^/?#\s\\][^\s\\]*")
+    r"|archive\.spurgeon\.org/treasury/|(?:www\.)?ccel\.org/ccel/)[^/?#\s\\][^\s\\]*")
 STOP_WORDS = frozenset("a an and at by for from in of on or the to with".split())
 
 

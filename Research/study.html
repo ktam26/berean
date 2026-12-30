@@ -1554,7 +1554,7 @@ function historyLink(tools,url,label,title) {
   try { dest=new URL(url); } catch { return; }
   const release=dest.hostname==='github.com' && /^\/helioryn\/emmaus\/releases(?:\/|$)/.test(dest.pathname);
   if(dest.protocol!=='https:' || dest.username || dest.password || dest.port ||
-     !(release || ['numabible.com','ccel.org','www.ccel.org','www.gutenberg.org','www.spurgeon.org'].includes(dest.hostname))) return;
+     !(release || (dest.hostname==='archive.spurgeon.org' && dest.pathname.startsWith('/treasury/')) || ['numabible.com','ccel.org','www.ccel.org','www.gutenberg.org','www.spurgeon.org'].includes(dest.hostname))) return;
   if(release) label='Source edition';
   const link=el('a',label+' ↗');
   link.href=dest.href;
@@ -1597,6 +1597,8 @@ function historyReading(data) {
       const quote=el('blockquote',row.excerpt);
       quote.dir='auto';
       article.append(quote);
+      if(row.origin) article.append(el('small',row.origin==='curated'?'Selected historical excerpt':'Emmaus commentary excerpt'));
+      if(row.quote_check) article.append(el('small',row.quote_check));
       if(row.references?.length) {
         const label=row.reference_kind==='editorial'?'Editorial parallel':
           row.reference_kind==='commentary'?'Commentary':

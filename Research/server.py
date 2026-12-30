@@ -46,7 +46,7 @@ mcp = FastMCP("Berean", instructions=(
     "directly with short inline references. Continue from the prior passage without rebuilding the study. "
     "If verified evidence is unavailable, explain the gap in chat. For an explicitly expandable source list use "
     "show_evidence without sections or notes. Only open_study when asked for the full passage or word explorer. "
-    "For each study, call research_passage and follow up on key words or uncovered verses. Then call show_evidence "
+    "For English Psalm references pass numbering=english to research_passage. For each study, call research_passage and follow up on key words or uncovered verses. Then call show_evidence "
     "once with title, sections and a unique array of exact citations. The sections are the full answer. "
     "For Hebrew exegesis inspect OSHB, BDB and MACULA Hebrew where enabled. Explain stems, conjugations, "
     "prefixes, suffixes and clause relationships as relevant. Check unabridged BDB parts against context and cite "
@@ -70,7 +70,7 @@ mcp = FastMCP("Berean", instructions=(
     "reading, reason and refs, then weigh the evidence and say what remains uncertain. Otherwise omit question, "
     "alternatives and weigh. Editorial prompts are suggestions, never published scholarly positions. "
     "For a historical request, answer briefly alongside the reading. Only search on an explicit request or an "
-    "accepted offer. For installed verse commentary use search_history with commentary=true. Cite the full range. "
+    "accepted offer. For installed verse commentary use search_history with commentary=true. Cite the full range. Label web sources separately. Quote only verbatim excerpt text. A sermon title alone cannot establish the preacher’s argument. "
     "Use search_history for historical titles, excerpts and verse citations. Keep the author open unless "
     "specified. Give the returned source link and locator. A catalog title alone supports no interpretation. "
     "If more coverage is requested, use historical_citations when available or the reader's separately "
@@ -184,6 +184,13 @@ def list_sources() -> dict[str, Any]:
     with library() as db:
         result=state(db)
         result['setup']=True
+        records = [r for r in json.loads(numa.DATA.read_text(encoding="utf-8")) if numa._eligible(r)]
+        result['history_inventory'] = dict(
+            scope="Curated selection, separate from Emmaus. Counts describe records, not complete works.",
+            excerpts=sum(bool(r["text"]) for r in records),
+            catalog_only=sum(not r["text"] for r in records),
+            commentary=[dict(author=r["author"], title=r["title"], references=r["references"],
+                             url=r["url"]) for r in records if r.get("genre") == "commentary"])
         result['coverage']=[]
         for row in db.execute("select source,coverage,scope,revision from packs"):
             if row['source'] not in active(result['profile']):
@@ -455,12 +462,12 @@ def open_study(book:str,chapter:int,start:int,end:int|None=None,numbering:str="h
 
 
 @mcp.tool(annotations=read,structured_output=True)
-def research_passage(book:str,chapter:int,start:int,end:int|None=None,verse:int|None=None,word:int|None=None) -> dict[str,Any]:
-    """Start every study here. Automatically consult permitted lexical, syntactic and related texts. Focus with verse and 1-based word. Inspect candidate parallels before making claims. Use study_passage for complete wording."""
+def research_passage(book:str,chapter:int,start:int,end:int|None=None,verse:int|None=None,word:int|None=None,numbering:str="hebrew") -> dict[str,Any]:
+    """Use numbering="english" for English Psalm references. Hebrew default includes headings. Start every study here. Automatically consult permitted lexical, syntactic and related texts. Focus with verse and 1-based word. Inspect candidate parallels before making claims. Use study_passage for complete wording."""
     import study_research
     api=sys.modules[__name__]
     with study_scope():
-        return study_research.gather(api,book,chapter,start,end,verse,word)
+        return study_research.gather(api,book,chapter,start,end,verse,word,numbering=numbering)
 
 
 def _commentary_readings(snapshot, author, reference):
@@ -479,6 +486,8 @@ def _commentary_readings(snapshot, author, reference):
         if not preferences.permitted(profile, "commentary", True, work):
             continue
         name, _, title = emmaus.WORKS[work].partition(", ")
+        if work == "geneva":
+            name, title = "Geneva Bible", emmaus.WORKS[work]
         if author and not numa._contains(numa._author(name), numa._author(author)):
             continue
         page = emmaus.query("commentary", query=work, book=book, chapter=int(chapter),
@@ -501,11 +510,12 @@ def _commentary_readings(snapshot, author, reference):
 
 @mcp.tool(meta=meta, annotations=read, structured_output=True)
 def search_history(query: str = "", author: str = "", reference: str = "",
-                   alternatives: list[str] | None = None, commentary: bool = False) -> dict[str, Any]:
+                   alternatives: list[str] | None = None, commentary: bool = False,
+                   exact_quote: str = "") -> dict[str, Any]:
     """Show historical readings only on request or an accepted offer. Separate author, English verse
     and title or excerpt keywords. For a remembered phrase, supply up to two alternate spellings or
-    equivalent phrasings after the original. Never treat a paraphrase as a quote. For installed verse
-    commentary set commentary=true with reference and optional author only. Never use that mode as
+    equivalent phrasings after the original. Optional exact_quote checks literal wording within returned excerpts only. Never treat a paraphrase as a quote. For installed verse
+    commentary set commentary=true with reference, optional author and optional excerpt keywords. Never use that mode as
     evidence of a sermon or direct citation."""
     query, author, reference = query.strip(), author.strip(), reference.strip()
     if not any((query, author, reference)):
@@ -515,19 +525,34 @@ def search_history(query: str = "", author: str = "", reference: str = "",
     if alternatives and (not query or len(alternatives) > 2 or ":" in query or
                          any(not q.strip() or len(q) > 120 or ":" in q for q in alternatives)):
         raise ValueError("Use up to two short alternatives for keywords only. Pass verses separately.")
-    if commentary and query:
-        raise ValueError("For commentary pass only a reference and optional author.")
     with library() as db:
         snapshot = state(db)
     profile = snapshot["profile"]
     response = dict(kind="history", query=query, author=author, reference=reference,
-                    scope="Selected entries from installed commentaries." if commentary else
+                    scope="Reviewed commentary excerpts and selected Emmaus openings. Limited coverage." if commentary else
                           "Selected titles, sermons and excerpts. Coverage is limited.")
     if profile["collections"]["commentary"] == "excluded":
         return dict(response, status="excluded", results=[], message="Commentary is disabled in study preferences.")
     results = []
     if commentary:
-        results = _commentary_readings(snapshot, author, reference)
+        openings = _commentary_readings(snapshot, author, reference)
+        records = [r for r in json.loads(numa.DATA.read_text(encoding="utf-8"))
+                   if r.get("genre") == "commentary" and r.get("text")]
+        excluded = [key.replace("-", " ") for key, level in profile["commentators"].items()
+                    if level == "excluded"]
+        for phrase in [query, *(alternatives or [])]:
+            hits = numa.search(phrase, author, reference, records=records, excluded_authors=excluded)
+            results = [dict(author=r["author"], title=r["title"], locator=r["locator"],
+                            url=r["url"], license=r["license"], match=r["match"],
+                            reference_kind="commentary", references=r["references"],
+                            excerpt=r["text"], context="Selected excerpt. " + r["provenance"],
+                            origin="curated", record_id=r["id"]) for r in hits]
+            results.extend(dict(row, origin="emmaus") for row in openings
+                           if not phrase or numa._normalize(phrase) in numa._normalize(row["excerpt"]))
+            if results:
+                if phrase != query:
+                    response["matched_query"] = phrase
+                break
     else:
         excluded = [key.replace("-", " ") for key, level in profile["commentators"].items()
                     if level == "excluded"]
@@ -548,11 +573,16 @@ def search_history(query: str = "", author: str = "", reference: str = "",
             else:
                 item.update(catalog_only=True, catalog_url=row["catalog_url"], license_scope="metadata only")
             results.append(item)
+    if exact_quote.strip():
+        for result in results:
+            if result.get("excerpt"):
+                result["quote_check"] = ("Exact match in excerpt" if exact_quote.strip() in result["excerpt"]
+                                         else "Not found in excerpt")
     return dict(response, status="found" if results else "no_match", results=results,
                 message=("Cite author, work, locator and URL. Quote only the supplied excerpt. "
                          "An editorial parallel or commentary does not establish an author's citation. "
                          "Never infer a sermon date or a writer's position from a title."
-                         if results else "No match in this selection. This does not rule out other sources."))
+                         if results else "No match in reviewed excerpts or selected entries. Check installed authors and preferences. This does not establish absence in the original work."))
 
 
 if historical.licensed_link():
