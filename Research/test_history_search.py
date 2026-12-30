@@ -79,7 +79,7 @@ class HistorySearch(unittest.TestCase):
         self.install_edition("keil-delitzsch", text)
         item, = self.search(reference="Ps 46:9–11", author="Keil & Delitzsch", exact_quote=target)["results"]
         self.assertEqual(item["origin"], "edition")
-        self.assertEqual(item["record_id"], "2")
+        self.assertTrue(item["record_id"].startswith("keil-delitzsch|Psalms|46|10|10|"))
         self.assertEqual(item["rights_url"], editions.PD)
         self.assertEqual(item["locator"], "Psalms 46:10")
         self.assertEqual(item["quote_scope"], "complete installed entry")
@@ -90,7 +90,7 @@ class HistorySearch(unittest.TestCase):
             self.assert_window(hit, text, "Keep  still")
         alt = self.search(author="Keil", query="unrelated", alternatives=["keep still"])
         self.assertEqual(alt["matched_query"], "keep still")
-        self.assertEqual(alt["results"][0]["record_id"], "2")
+        self.assertEqual(alt["results"][0]["record_id"], item["record_id"])
         for args in [dict(reference="Psalm 46:9"), dict(reference="Psalm 46:11"),
                      dict(reference="Psalm 47:10"), dict(author="Calvin", query="keep still")]:
             self.assertFalse(self.search(**dict({"author": "Keil"}, **args))["results"])

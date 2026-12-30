@@ -106,6 +106,11 @@ def records(archive):
 def install(db, archive):
     rows = list(records(archive))
     psalms = {r[2] for r in rows}
+    # CrossWire 2.1 stores a single essay at the first verse of each psalm.
+    # The entire psalm is a retrieval range, never a verse-specific byline.
+    if len(rows) == len(psalms) == 150 and all(r[3:5] == (1, 1) for r in rows):
+        rows = [(*r[:3], 1, LENGTHS[r[2]-1], *r[5:8], f"Psalms {r[2]} (whole psalm)")
+                for r in rows]
     print(f"TDavid: {len(rows)} entries across {len(psalms)} psalms",
           "Psalm 46 bounds:", [(r[3], r[4]) for r in rows if r[2] == 46])
     if len(psalms) != 150 or not any(

@@ -1,3 +1,7 @@
+# Numa pilot archive
+
+For the current implementation see [coverage and operations](CORPUS_MATRIX.md) and the [research release](CORPUS_PLAN.md). The following describes the earlier pilot.
+
 # Historical search in Berean
 
 ## Pilot spec

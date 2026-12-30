@@ -32,12 +32,18 @@ def _record(home, origin, key):
     if origin == 'emmaus' and key.startswith('emmaus:commentary:'):
         row = emmaus.verify(key)
         return history_search.emmaus_record(row) if row and row['work'] in history_search.HISTORICAL else None
-    if origin == 'edition' and key.isdecimal():
+    if origin == 'edition':
+        work, book, chapter, first, last, _ = key.split('|')
+        if work not in history_search.WORKS:
+            return None
         path = home / 'history.db'
         with closing(sqlite3.connect(path.as_uri()+'?mode=ro', uri=True)) as db:
             db.row_factory = sqlite3.Row
-            row = db.execute('SELECT * FROM readings WHERE id=?', (key,)).fetchone()
-            return history_search.edition_record(row) if row else None
+            rows = db.execute('SELECT * FROM readings WHERE work=? AND book=? AND chapter=? AND start=? AND end=?',
+                              (work, book, chapter, first, last))
+            for row in rows:
+                if history_search.edition_key(row) == key:
+                    return history_search.edition_record(row)
 
 
 def _window(home, profile, origin, key, start, length):
@@ -96,12 +102,12 @@ def validate_quotes(groups, rows):
                 continue
             for field in ('title', 'takeaway', 'note', 'question', 'reading', 'reason', 'weigh'):
                 text = part.get(field) or ''
-                literals = re.findall(r'[“"]([^”"\n]+)[”"]', text) + re.findall(r"(?<!\w)['‘]([^'’\n]+)['’](?!\w)", text)
+                literals = re.findall(r'[“"]([^”"]+)[”"]', text) + re.findall(r"(?<!\w)['‘](.+?)['’](?!\w)", text, re.S)
                 for literal in literals:
                     history = [row for row in cited if row.get('kind') in ('historical', 'commentary')]
                     if len({row.get("author") or row.get("work") for row in history}) > 1:
                         raise ValueError("Cite one author per quoted reading. Put comparisons in separate readings.")
                     if not any(literal in (row.get('body') or row.get('surface') or row.get('text') or '')
-                               for row in cited):
+                               for row in history):
                         raise ValueError('Quoted wording is absent from the cited records. Paraphrase without '
                                          'quotation marks or supply a verified verbatim excerpt.')

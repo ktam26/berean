@@ -1,4 +1,5 @@
 """Read-only historical lookup. Only exact substrings of a source become excerpts."""
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -35,17 +36,23 @@ def curated_record(row):
     return item
 
 
+def edition_key(row):
+    # SQLite IDs can change on reinstall. Bind the key to a work, location and text instead.
+    digest = sha256(row['body'].encode()).hexdigest()[:24]
+    return f"{row['work']}|{row['book']}|{row['chapter']}|{row['start']}|{row['end']}|{digest}"
+
+
 def edition_record(row):
     work = row["work"]
     name, _, title = WORKS[work].partition(" · ")
-    context = ("Spurgeon compiled this volume. It includes other writers’ notes. Check the byline before "
+    context = ("Whole-psalm context only. Spurgeon compiled this volume. It includes other writers’ notes. Check the byline before "
                "attributing any wording to him." if work == "treasury" else
                "Installed commentary. The reference is the edition’s verse anchor.")
     if work == "treasury":
         name += " (compiler)"
     elif work == "john-calvin":
         title = "Commentaries on the Bible"
-    return dict(origin="edition", record_id=str(row["id"]), work=work, author=name,
+    return dict(origin="edition", record_id=edition_key(row), work=work, author=name,
                 title=title, edition=row["edition"], locator=row["locator"], url=row["url"],
                 license="pd", rights_url=treasury.URL if work == "treasury" else editions.PD, excerpt=row["body"],
                 reference_kind="commentary", references=[row["locator"]],
@@ -238,6 +245,12 @@ def _installed(home, snapshot, origin, author, span, phrase, quote, states):
             item = (emmaus_record(emmaus._record(db, books, revision, "commentary", row))
                     if is_core else edition_record(row))
             item["match"] = "reference" if span else "text"
+            if span and row["work"] == "treasury":
+                item["match"] = "whole psalm"
+                if not hit:
+                    marker = re.search(rf"\b(?:ver(?:se)?\.?|v\.)\s*{span[2]}\b", body, re.I)
+                    if marker:
+                        hit = marker.span()
             results.append(_window(item, hit, quote))
             if not quote and len(results) == len(works) * LIMIT:
                 break

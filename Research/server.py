@@ -273,7 +273,7 @@ def study_passage(book:str,chapter:int,start:int,end:int|None=None,offset:int=0,
         result=state(db)
         ids=[sid for sid in active(result['profile'],sources) if sid in research.TEXTS]
         if numbering not in ('hebrew','source','english'):
-            raise ValueError('Choose hebrew, english (Psalms) or source numbering')
+            raise ValueError('Choose hebrew, english or source numbering')
         where,args,metadata=accuracy.passage(db,ids,book.strip(),chapter,start,end,numbering)
         result=select(db,result,where,args,limit=120,offset=offset,explicit=ids)
         result.update(metadata)
@@ -481,7 +481,7 @@ def syntax_study(book:str,chapter:int,verse:int) -> dict[str,Any]:
 def open_study(book:str,chapter:int,start:int,end:int|None=None,numbering:str="auto") -> dict[str,Any]:
     """Only on explicit request, open the full interactive passage and word explorer."""
     if numbering == "auto":
-        numbering = "english" if versification.psalm(book) else "hebrew"
+        numbering = "english"
     return study_passage(book,chapter,start,end,numbering=numbering)
 
 
@@ -520,6 +520,9 @@ if historical.licensed_link():
             profile = state(db)['profile']
         if profile['collections']['commentary'] == 'excluded':
             return dict(status='excluded', message='Commentary is disabled in study preferences.')
+        blocked = {numa._author(k) for k,v in profile['commentators'].items() if v=='excluded'}
+        if blocked and (not author or numa._author(author) in blocked):
+            return dict(status='excluded', message='Choose a permitted author to respect source preferences.')
         return await historical.lookup(book, chapter, verse, author)
 
 
@@ -563,6 +566,7 @@ def verified_study(citations,notes,sections,title,passage=""):
         history_citations.validate_quotes([dict(note=n,refs=[i]) for i,n in enumerate(notes,1)], rows)
         for row,note in zip(rows,notes):
             row['studyNote']=note.strip()
+    history_citations.validate_quotes([dict(title=title,refs=list(range(1,len(rows)+1)))],rows)
     share_input=None
     reading=None
     if groups:
@@ -579,7 +583,9 @@ def verified_study(citations,notes,sections,title,passage=""):
         study_discussion.attach(api,rows,groups)
     used={row.get('source') for row in rows}
     if reading and reading.get('source'):
-        used.update(('emmaus',reading['source']))
+        used.add('emmaus')
+        if any(v['words'] for v in reading['verses']):
+            used.add(reading['source'])
     snapshot = _snapshot.get()
     suggestion = historical.follow_up(snapshot['profile'], snapshot['sources']) if groups else ''
     message = "The interactive answer is complete. No summary, external links, table or bibliography. "

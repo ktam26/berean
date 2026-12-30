@@ -50,49 +50,78 @@ def reading(api, snapshot, reference, rows):
     label = f'{book} {chapter}:{start}' + (f'–{end}' if start != end else '')
     result = dict(label=label, book=book, chapter=chapter, start=start, end=end,
                   translation=code, verses=[], missing=[])
+    if code not in next((s['translations'] for s in snapshot['sources'] if s['id']=='emmaus'), []):
+        result['notice'] = f'Your saved translation {code} is unavailable. Choose another in preferences.'
+        return result
+    hebrew = book in corpus.OT.values()
+    source = 'oshb' if hebrew else 'morphgnt'
+    native = {}
+    issues = []
+    for v in range(start, end+1):
+        try:
+            native[v] = versification.mt(book, chapter, v)
+        except ValueError:
+            issues.append(f'No unique Hebrew alignment for verse {v}.')
+    edition = native if code == 'HEB' else {v: (chapter,v) for v in range(start,end+1)}
+    by_number = {}
+    originals = {}
     try:
-        hebrew = book in corpus.OT.values()
-        native_ch, first, last = versification.span(book, chapter, start, end, to_native=True)
-        native = dict(zip(range(start, end + 1), range(first, last + 1), strict=True))
-        edition = native if code == 'HEB' else {v: v for v in native}
-        by_number = {}
-        offset = 0
-        while True:
-            page = emmaus.query('passage', book=book, chapter=native_ch if code=='HEB' else chapter, start=edition[start],
-                                end=edition[end], translation=code, offset=offset, limit=80)
-            for row in page['entries']:
-                if row['translation'] == code and row['body'].strip():
-                    by_number[row['verse']] = row
-            if 'next_offset' not in page:
-                break
-            offset = page['next_offset']
-        source = 'oshb' if hebrew else 'morphgnt'
-        originals = {}
-        if source in api.active(profile):
-            for lo in range(native[start], native[end]+1, 25):
+        for ch, first, last in _runs(edition.values(), 176):
+            offset = 0
+            while True:
+                page = emmaus.query('passage', book=book, chapter=ch, start=first, end=last,
+                                    translation=code, offset=offset, limit=80)
+                for row in page['entries']:
+                    if row['translation'] == code and row['body'].strip():
+                        by_number[ch,row['verse']] = row
+                if 'next_offset' not in page:
+                    break
+                offset = page['next_offset']
+    except (ValueError, OSError, sqlite3.Error):
+        issues.append(f'Unable to retrieve this reading in {code}.')
+    if source in api.active(profile) and by_number:
+        try:
+            for ch, first, last in _runs(native.values(), 25):
                 offset = 0
                 while True:
-                    page = api.study_passage(book, native_ch, lo, min(lo+24, native[end]),
-                                             offset=offset, sources=[source], numbering='source')
+                    page = api.study_passage(book, ch, first, last, offset=offset,
+                                             sources=[source], numbering='source')
                     for token in page['tokens']:
-                        originals.setdefault(token['verse'], []).append({
+                        originals.setdefault((ch,token['verse']), []).append({
                             k:token[k] for k in ('surface','lemma','grammar','citation','position')})
                     if 'next_offset' not in page:
                         break
                     offset = page['next_offset']
-        for v, number in edition.items():
-            row = by_number.get(number)
-            if not row:
-                result['missing'].append(v)
-                continue
-            if not result['verses']:
-                result.update(edition=row['edition'], attribution=row['attribution'],
-                              license=row['license'], direction=row['direction'], source=source)
-            result['verses'].append(dict(verse=v, native=native[v], native_chapter=native_ch, body=row['body'],
-                                         citation=row['citation'], locator=row['locator'],
-                                         words=originals.get(native[v], [])))
-        if result['missing']:
-            result['notice'] = f'{code} has no text at these verse numbers: ' + ', '.join(map(str,result['missing']))
-    except (ValueError, OSError, sqlite3.Error) as exc:
-        result['notice'] = f'Unable to align this reading in {code}. Check the edition and verse numbering.'
+        except (ValueError, OSError, sqlite3.Error):
+            issues.append('Some original-language evidence could not be retrieved.')
+    for v in range(start, end+1):
+        row = by_number.get(edition.get(v))
+        if not row:
+            result['missing'].append(v)
+            continue
+        if not result['verses']:
+            result.update(edition=row['edition'], attribution=row['attribution'],
+                          license=row['license'], direction=row['direction'], source=source)
+        ch, number = native.get(v, (None,None))
+        result['verses'].append(dict(verse=v, native=number, native_chapter=ch, body=row['body'],
+                                     citation=row['citation'], locator=row['locator'],
+                                     words=originals.get((ch,number), [])))
+    if result['missing']:
+        issues.append(f'{code} unavailable at verse(s) ' + ', '.join(map(str,result['missing'])))
+    if issues:
+        result['notice'] = ' '.join(issues)
     return result
+
+
+def _runs(coordinates, limit):
+    """Split at chapter boundaries, omitted verses and tool limits."""
+    ch = first = last = None
+    for chapter, verse in coordinates:
+        if ch == chapter and verse == last + 1 and verse - first < limit:
+            last = verse
+        else:
+            if ch is not None:
+                yield ch, first, last
+            ch, first, last = chapter, verse, verse
+    if ch is not None:
+        yield ch, first, last

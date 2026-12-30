@@ -176,11 +176,8 @@ def _label(chapter, start, end):
 def passage(db, ids, book, chapter, start, end, numbering='hebrew'):
     """Build a source-restricted predicate. Report gaps in the requested numbering."""
     if numbering == 'english':
-        if not versification.psalm(book) or start > end:
-            raise ValueError('English numbering requires an ordered Psalm range.')
-        first = versification.native(book, chapter, start)
-        last = versification.native(book, chapter, end)
-        where, args, meta = passage(db, ids, book, chapter, first, last, 'hebrew')
+        native_ch,first,last = versification.span(book,chapter,start,end,to_native=True)
+        where, args, meta = passage(db, ids, book, native_ch, first, last, 'hebrew')
         # The SQL and edition references remain native. Only request coordinates change.
         shift = first - start
         for ref in meta['references']:
@@ -189,9 +186,9 @@ def passage(db, ids, book, chapter, start, end, numbering='hebrew'):
         for source, gaps in meta['missing_verses'].items():
             meta['missing_verses'][source] = [v - shift for v in gaps]
         meta['numbering'] = 'english'
-        if shift:
-            meta['warnings'].insert(0, f'English Psalm {_label(chapter, start, end)} corresponds to '
-                                       f'Hebrew Psalm {_label(chapter, first, last)}.')
+        if shift or chapter != native_ch:
+            meta['warnings'].insert(0, f'English {book} {_label(chapter, start, end)} corresponds to '
+                                       f'Hebrew {book} {_label(native_ch, first, last)}.')
         return where, args, meta
     if numbering not in ('hebrew', 'source'):
         raise ValueError("Use numbering='english', 'hebrew' or 'source'")

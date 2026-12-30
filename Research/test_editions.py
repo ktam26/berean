@@ -34,6 +34,15 @@ class EditionsTest(unittest.TestCase):
         self.assertEqual(rows, [("Psalms", 46, 8, 8, "First."),
                                 ("Psalms", 46, 10, 10, "Be still\nהַרְפּוּ")] * 2)
 
+    def test_ranges_require_a_matching_heading(self):
+        data = sample()
+        items = data["books"][0]["chapters"][0]["chapter"]["content"]
+        items[0]["content"] = ["Psalm 46:8-9\nAn entry"]
+        items[1]["content"] = ["Psalm 47:10-11\nA different chapter"]
+        editions.install(self.db, "john-calvin", data)
+        self.assertEqual(self.db.execute("SELECT start,end FROM readings ORDER BY id").fetchall(),
+                         [(8, 9), (10, 10)])
+
     def test_rollback(self):
         editions.install(self.db, "john-calvin", sample())
         for key, value in (("licenseUrl", "restricted"), ("id", "other"),

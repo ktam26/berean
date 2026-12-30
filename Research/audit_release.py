@@ -77,6 +77,9 @@ def audit(complete=False):
         import history_citations
         works = history_citations.inventory(home)
         print('HISTORY_JSON='+json.dumps(works))
+        require({w['work']: (w['books'], w['entries']) for w in works} ==
+                {'john-calvin': (48, 7332), 'keil-delitzsch': (38, 6515), 'treasury': (1, 150)},
+                'Unexpected historical coverage. Inspect the digital editions before release.')
         with closing(sqlite3.connect((home/'history.db').as_uri()+'?mode=ro',uri=True)) as history:
             for work in works:
                 code = work['work']

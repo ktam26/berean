@@ -154,6 +154,16 @@ class InstalledStudy(unittest.TestCase):
                 self.assertTrue(verified['verified'])
                 self.assertEqual(verified['entries'][0]['body'], hit['excerpt'])
 
+    def test_chapter_and_entry_scope(self):
+        for author, ref, work in [('Spurgeon','Psalm 121:6','treasury'),
+                                  ('Calvin','Psalm 23:3','john-calvin'),
+                                  ('Keil','Genesis 1:1','keil-delitzsch')]:
+            hits = server.search_history(author=author, reference=ref, commentary=True)['results']
+            row = next(hit for hit in hits if hit.get('work') == work)
+            self.assertTrue(server.verify_citation(row['citation'])['verified'])
+            if work == 'treasury':
+                self.assertIn('whole psalm', row['locator'])
+
     def test_history_rechecks_exclusions(self):
         args = dict(author='Matthew Henry', reference='James 1:5', commentary=True)
         citation = server.search_history(**args)['results'][0]['citation']

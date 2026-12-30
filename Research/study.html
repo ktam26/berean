@@ -865,7 +865,7 @@ $('lookup').onsubmit = event => {
   event.preventDefault();
   const start = Number($('start').value), end = Number($('end').value) || start;
   if (end < start || end - start >= 25) return statusText('Choose 1 to 25 consecutive verses.');
-  call('study_passage',{book:$('book').value.trim(),chapter:Number($('chapter').value),start,end,numbering:$('numbering-choice').hidden?'hebrew':$('numbering').value});
+  call('study_passage',{book:$('book').value.trim(),chapter:Number($('chapter').value),start,end,numbering:$('numbering-choice').hidden?'english':$('numbering').value});
 };
 // A reading aid for Greek spelling. Hebrew pointing requires a source-provided reading.
 const greek = new Map([...('αβγδεζηθικλμνξοπρσςτυφχψω')].map((c,i) => [c,'a b g d e z ē th i k l m n x o p r s s t y ph ch ps ō'.split(' ')[i]]));

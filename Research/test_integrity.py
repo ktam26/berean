@@ -34,6 +34,9 @@ class Integrity(unittest.TestCase):
                        note='Calvin writes “enemies of the Church”.')
         with self.assertRaisesRegex(ValueError, 'Quoted wording'):
             server.show_evidence([key],sections=[section])
+        for line in ["“enemies of\nthe Church”", "‘the Church’s enemies’"]:
+            with self.assertRaisesRegex(ValueError, 'Quoted wording'):
+                server.show_evidence([key],sections=[dict(section, note=line)])
         section['note']='Calvin writes “enemies of the people of God”.'
         study = server.show_evidence([key],sections=[section])
         self.assertIn(r['excerpt'], study_export.render_study(study))
@@ -80,3 +83,40 @@ class Integrity(unittest.TestCase):
             self.assertEqual(vs.eng(book,*mt),english)
         with self.assertRaises(ValueError):
             vs.span('Joel',2,27,28,to_native=True)
+
+    def test_ambiguous_alignment_keeps_english(self):
+        with closing(sqlite3.connect(self.home/'bible.db')) as db, db:
+            db.execute("INSERT INTO books VALUES (19,'Psalms','Ps','Ps',150)")
+            db.executemany("INSERT INTO verses VALUES ('BSB',19,13,?,?)",
+                           [(n, f'Example {n}') for n in range(1,7)])
+        with server.library() as db:
+            snapshot = server.state(db)
+        data = server.scripture.reading(server,snapshot,'Psalm 13:1–6',[])
+        self.assertEqual(len(data['verses']),6)
+        self.assertIsNone(data['verses'][-1]['native'])
+        self.assertIn('No unique',data['notice'])
+        snapshot['profile']['translation']='MISSING'
+        missing = server.scripture.reading(server,snapshot,'Psalm 13:1–6',[])
+        self.assertEqual(missing['verses'], [])
+        self.assertIn('MISSING',missing['notice'])
+
+    def test_quote_cannot_borrow_bible_wording(self):
+        with self.assertRaises(ValueError):
+            server.history_citations.validate_quotes(
+                [dict(refs=[1,2],note='Calvin writes “I am God”.')],
+                [dict(kind='historical',author='John Calvin',body='A different thought.'),
+                 dict(kind='passage',body='I am God')])
+
+    def test_new_edition_replay_uses_content(self):
+        import editions
+        from test_editions import sample
+        with closing(sqlite3.connect(self.home/'history.db')) as db:
+            editions.install(db, 'keil-delitzsch', sample('keil-delitzsch'))
+            key = server.search_history(author='Keil', reference='Psalm 46:10',
+                                        commentary=True)['results'][0]['citation']
+            editions.install(db, 'john-calvin', sample())
+            editions.install(db, 'keil-delitzsch', sample('keil-delitzsch'))
+            self.assertTrue(server.verify_citation(key)['verified'])
+            with db:
+                db.execute("UPDATE readings SET body='revised' WHERE work='keil-delitzsch'")
+            self.assertFalse(server.verify_citation(key)['verified'])

@@ -8,7 +8,7 @@ GUIDES = ('chapter_guide','book_guide')
 
 def defaults(p,core):
     choices=core.get('translations',[])
-    if p.get('translation') not in choices:
+    if not p.get('translation'):
         p['translation']='BSB' if 'BSB' in choices else next(iter(choices),'')
     p['collections']={**DEFAULTS,**p.get('collections',{})}
     p.setdefault('commentators',{})

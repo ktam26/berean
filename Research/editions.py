@@ -3,6 +3,7 @@ from contextlib import closing
 from http.client import HTTPException
 import json
 import os
+import re
 from pathlib import Path
 import sqlite3
 import sys
@@ -67,9 +68,15 @@ def readings(work, data):
                     raise ValueError("invalid commentary coordinate")
                 text = body(verse["content"])
                 if text:
-                    # The export supplies an anchor, never infer a span to the next note.
-                    yield (work, name, number, anchor, anchor, text, url, edition,
-                           f"{name} {number}:{anchor}")
+                    # Extend only for an explicit matching heading in this same entry.
+                    last = anchor
+                    label = "Psalm" if name == "Psalms" else name
+                    heading = re.match(rf"^{re.escape(label)}s? {number}:{anchor}[-–](\d{{1,3}})[ \t]*(?:\r?\n|$)", text)
+                    if heading and anchor < int(heading[1]) <= 176:
+                        last = int(heading[1])
+                    suffix = f"–{last}" if last != anchor else ""
+                    yield (work, name, number, anchor, last, text, url, edition,
+                           f"{name} {number}:{anchor}{suffix}")
     if (len(seen), chapters, entries) != (meta["numberOfBooks"],
             meta["totalNumberOfChapters"], meta["totalNumberOfVerses"]):
         raise ValueError("incomplete commentary download")
