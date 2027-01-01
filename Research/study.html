@@ -352,6 +352,11 @@ header{justify-content:flex-start}
 #history .study-tools a{display:inline-flex;align-items:center;min-height:44px;font-size:14px}
 #history details p,#history .notice{font:15px/1.6 system-ui,sans-serif;max-width:70ch;margin:0 0 8px}
 #history .scope{display:block;padding-top:10px;border-top:1px solid var(--rule)}
+/* Leave chat visible around a long inline study. Keep native scroll chaining. */
+@media screen {
+ html[data-inline] main{max-height:var(--reader-limit,420px);overflow-y:auto}
+ html[data-inline] main:focus-visible{outline:2px solid var(--g);outline-offset:-2px}
+}
 </style>
 </head>
 <body class="waiting">
@@ -454,7 +459,7 @@ window.addEventListener('message', event => {
       r.resolve(m.result);
     }
   } else if (ready && m.method === 'ui/notifications/host-context-changed') {
-    theme(m.params?.theme ?? m.params?.hostContext?.theme);
+    updateHost(m.params?.hostContext ?? m.params);
   } else if (ready && m.method === 'ui/notifications/tool-result') {
     try { render(m.params); } catch (error) { statusText(error.message); }
   } else if (ready && m.method === 'ui/resource-teardown') {
@@ -472,11 +477,23 @@ window.addEventListener('message', event => {
 const observer = new ResizeObserver(() => {
   if (ready) send({method:'ui/notifications/size-changed',params:{height:Math.ceil(document.body.getBoundingClientRect().height)}});
 });
+function updateHost(context={}) {
+  if (context.theme) theme(context.theme);
+  const root=document.documentElement;
+  if (context.displayMode) root.toggleAttribute('data-inline',context.displayMode==='inline');
+  if (context.containerDimensions) {
+    const limit=context.containerDimensions.maxHeight;
+    root.style.setProperty('--reader-limit', Math.min(420,limit>0?limit:420)+'px');
+  }
+}
 async function connect() {
   if (window === parent) return statusText('Open this study inside ChatGPT to connect to Berean.');
   const host = await request('ui/initialize',{appInfo:{name:'Berean',version:'1.0.0'},appCapabilities:{},protocolVersion:'2026-01-26'});
   if (host?.protocolVersion !== '2026-01-26') throw new Error('This host needs a compatible MCP Apps version.');
-  theme(host.hostContext?.theme ?? window.openai?.theme);
+  updateHost({displayMode:'inline',theme:window.openai?.theme,...host.hostContext});
+  const reader=document.querySelector('main');
+  reader.tabIndex=0;
+  reader.setAttribute('aria-label','Berean study');
   ready = true;
   statusText('Loading study…');
   send({method:'ui/notifications/initialized',params:{}});
@@ -1752,6 +1769,7 @@ function historyReading(data) {
 }
 function render(result) {
   const data=unpack(result);
+  document.querySelector('main').scrollTop=0;
   const history=data.kind==='history';
   document.body.classList.remove('waiting');
   document.body.classList.toggle('compact',history||!!data.compact);

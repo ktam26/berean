@@ -123,6 +123,21 @@ print(json.dumps(dict(closed=study_export.render_study(web,hosted=True,reader=Tr
     assert.equal(await outside.locator('a').getAttribute('href'),'https://www.esv.org/Luke+4:2-3/');
     assert.equal(await outside.locator('select').first().locator('option').filter({hasText:/^Luke 4:[23]$/}).count(),0);
     await check('scripture');
+    if(theme==='light' && [390,768].includes(width)){
+      const reader=frame.locator('main');
+      await reader.focus();
+      await frame.waitForFunction(()=>document.querySelector('main').scrollHeight>420);
+      assert.ok(await reader.evaluate(e=>e.clientHeight<=420 && getComputedStyle(e).overscrollBehaviorY==='auto'));
+      await page.mouse.move(width/2,180);
+      await page.mouse.wheel(0,310);
+      await frame.waitForFunction(()=>document.querySelector('main').scrollTop>0);
+      await page.mouse.wheel(0,-500);
+      await frame.waitForFunction(()=>document.querySelector('main').scrollTop===0);
+      await page.evaluate(()=>deliver({method:'ui/notifications/host-context-changed',params:{containerDimensions:{maxHeight:310}}}));
+      await frame.waitForFunction(()=>document.querySelector('main').clientHeight===310);
+      await page.evaluate(()=>deliver({method:'ui/notifications/host-context-changed',params:{containerDimensions:{}}}));
+      await frame.waitForFunction(()=>document.querySelector('main').clientHeight===420);
+    }
     await scripture.locator('.verse-number').last().press('Enter');
     const strip=scripture.locator('.verse-strip button');
     assert.equal(await strip.count(),17);

@@ -43,7 +43,7 @@ def profile_path():
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("BEREAN_HOME", Path.home()/".berean")).resolve()
-URI = "ui://berean/study-v15.html"
+URI = "ui://berean/study-v16.html"
 mcp = FastMCP("Berean", instructions=(
     "Default to an interactive walkthrough for Bible studies, passage reviews, word studies, exegesis and commentary. "
     "Follow the question, without asking for a mode. For a brief follow-up or explicit plain-text request, answer "
@@ -114,7 +114,7 @@ async def components():
 # SDK 1.21's convenience decorator discards per-content metadata.
 async def read_component(request):
     uri=request.params.uri
-    if str(uri) not in (URI, "ui://berean/study-v14.html", "ui://berean/study-v13.html", "ui://berean/study-v12.html", "ui://berean/study-v11.html", "ui://berean/study-v10.html", "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
+    if str(uri) not in (URI, "ui://berean/study-v15.html", "ui://berean/study-v14.html", "ui://berean/study-v13.html", "ui://berean/study-v12.html", "ui://berean/study-v11.html", "ui://berean/study-v10.html", "ui://berean/study-v9.html", "ui://berean/study-v8.html", "ui://berean/study-v7.html", "ui://berean/study-v6.html", "ui://berean/study-v5.html", "ui://berean/study-v4.html", "ui://berean/study-v3.html", "ui://berean/study.html", "ui://berean/study-v2.html"):
         raise ValueError("Unknown study component")
     item=protocol.TextResourceContents(uri=uri,text=study_view(),mimeType=MIME,_meta=FRAME_META)
     return protocol.ServerResult(protocol.ReadResourceResult(contents=[item]))
